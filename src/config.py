@@ -103,12 +103,17 @@ SWITCH_BUTTONS = {
     "PS_L_Touch": 0x04000000,
     "PS_R_Touch": 0x08000000,
     "PS_C_Click": 0x20000000,
+    # Trackpad L/R Click: the L/R touch point plus the physical trackpad click
+    # (PS_C_Click), sent together. Multi-bit masks, so keep them out of any
+    # bit -> name reverse lookups.
+    "PS_L_Click": 0x04000000 | 0x20000000,
+    "PS_R_Click": 0x08000000 | 0x20000000,
     "GC_L_CLICK": 0x40000000,
     "GC_R_CLICK": 0x80000000,
 }
 
 BACK_BUTTON_OPTIONS = [
-    "Default", "Custom", "In-app Gyro", "Gyro Lock", "DJG", "Mode Shift", "Calibration", "Task Manager", "Change Profile", "None", "Home", "Capture", "PrtSc", "On-Screen Keyboard", "Chat", "Mute", "Game Bar", "HDR Toggle", "Play/Pause", "Stop", "Next Track", "Previous Track", "Volume Up", "Volume Down", "Media Mute", "PS_L_Touch", "PS_R_Touch", "PS_C_Click",
+    "Default", "Custom", "In-app Gyro", "Gyro Lock", "DJG", "Mode Shift", "Calibration", "Task Manager", "Change Profile", "None", "Home", "Capture", "PrtSc", "On-Screen Keyboard", "Chat", "Mute", "Game Bar", "HDR Toggle", "Play/Pause", "Stop", "Next Track", "Previous Track", "Volume Up", "Volume Down", "Media Mute", "PS_L_Touch", "PS_R_Touch", "PS_C_Click", "PS_L_Click", "PS_R_Click",
     "A", "B", "X", "Y", "L", "R", "ZL", "ZR",
     "MINUS", "PLUS", "L_STK", "R_STK", "UP", "DOWN", "LEFT", "RIGHT", "GL", "GR",
     "m1 Left Click", "m2 Middle Click", "m3 Right Click", "m4 Backward", "m5 Forward",
@@ -144,7 +149,7 @@ BACK_BUTTON_CATEGORIES = [
         ["Play/Pause", "Stop", "Next Track", "Previous Track", "Volume Up", "Volume Down", "Media Mute"],
     ]),
     ("PS Input", [
-        ["PS_L_Touch", "PS_R_Touch", "PS_C_Click", "Mute"],
+        ["PS_L_Touch", "PS_R_Touch", "PS_C_Click", "PS_L_Click", "PS_R_Click", "Mute"],
     ]),
     ("Windows", [
         ["Game Bar", "PrtSc", "On-Screen Keyboard", "Task Manager", "HDR Toggle"],
@@ -213,6 +218,8 @@ BACK_BUTTON_LABELS = {
     "PS_L_Touch": "Trackpad L Touch",
     "PS_R_Touch": "Trackpad R Touch",
     "PS_C_Click": "Trackpad Center Click",
+    "PS_L_Click": "Trackpad L Click",
+    "PS_R_Click": "Trackpad R Click",
     "PrtSc": "Print Screen",
     "Sys Manager": "Task Manager",
     "Media Mute": "Mute",
