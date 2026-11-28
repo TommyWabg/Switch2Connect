@@ -11607,7 +11607,12 @@ bg_color=panel_bg, widths=[8, 10])
 
         bottom_row = tk.Frame(body, bg=background_color)
         bottom_row.pack(side=tk.TOP, anchor=tk.W)
-        for title in ("Switch Input", "Media Keys", "PS Input"):
+        # PS Input only applies to PS4/PS5 emulation; hide it in every other Emu Mode.
+        from config import PS_INPUT_SIMULATION_MODES
+        bottom_titles = ["Switch Input", "Media Keys"]
+        if getattr(CONFIG, "simulation_mode", "PS5") in PS_INPUT_SIMULATION_MODES:
+            bottom_titles.append("PS Input")
+        for title in bottom_titles:
             render_category(bottom_row, title)
 
         # Pre-realize and paint the popup off-screen so every button is already drawn with
