@@ -257,8 +257,10 @@ def test_wired_group_opens_from_header_and_resizes_for_driver_state(setup_page, 
     assert not page.manual_scan.isVisibleTo(group)
 
 
-def test_wired_animation_keeps_preceding_card_still(setup_page, pump):
+@pytest.mark.parametrize("width", [680, 1000])
+def test_wired_animation_keeps_preceding_card_still(setup_page, pump, width):
     page, core, _ = setup_page(SettingsPage)
+    page.resize(width, page.height())
     page.apply_driver(replace(core.driver_state, hidhide_service_state=False))
     page.verticalScrollBar().setValue(150)
     pump()

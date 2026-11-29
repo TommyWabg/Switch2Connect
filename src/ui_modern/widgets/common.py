@@ -2,7 +2,7 @@
 from ..i18n import tr
 from PySide6.QtCore import Property, QEasingCurve, QEvent, QPropertyAnimation, Qt
 from PySide6.QtGui import QIcon, QPainter, QPixmap
-from PySide6.QtWidgets import QApplication, QFrame, QWidget, QVBoxLayout, QHBoxLayout
+from PySide6.QtWidgets import QApplication, QFrame, QWidget, QVBoxLayout, QHBoxLayout, QSizePolicy
 from PySide6.QtSvgWidgets import QSvgWidget
 from qfluentwidgets import (SettingCard, StrongBodyLabel, SegmentedWidget, PushButton,
     FluentIcon, FluentStyleSheet, ToolTipFilter, InfoBar, InfoBarIcon, InfoBarPosition)
@@ -103,6 +103,8 @@ class WarningSettingRow(InfoBar):
 class SettingsGroup(QWidget):
     def __init__(self, title, parent=None):
         super().__init__(parent)
+        # Let the scroll area grow before it takes height from preceding groups.
+        self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Minimum)
         outer = QVBoxLayout(self); outer.setContentsMargins(0, 0, 0, 0); outer.setSpacing(8)
         self.box = QVBoxLayout(); self.box.setContentsMargins(0, 0, 0, 0); self.box.setSpacing(4)
         self.heading = QHBoxLayout()
