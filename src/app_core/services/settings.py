@@ -89,7 +89,7 @@ class SettingsService:
             text = "Default (IR Mouse)"
         ir_options = tuple(OptionCategory(cat.title, tuple(tuple(
             Option(o.value, "Default (IR Mouse)" if o.value == "Default" else o.label)
-            for o in row) for row in cat.rows)) for cat in self._options())
+            for o in row) for row in cat.rows)) for cat in self._options(category=category))
         return IrSensorView(side, scope, values["function"], text, mode,
             values["activate_threshold"], freeze(values["ir_mouse"]), freeze(values["in_app_gyro"]),
             ir_options, (
@@ -100,7 +100,7 @@ class SettingsService:
                     for k in ("left_click", "right_click", "middle_click"))), profile_name, category,
             self._selected_option(values["function"]),
             custom_parts(values["function"])[1] == self._catalogue.IN_APP_GYRO_TOKEN,
-            self._activation_view("joycon_ir_sensor", values["in_app_gyro"]))
+            self._activation_view("joycon_ir_sensor", values["in_app_gyro"], category=category))
 
     def in_app_gyro(self, key):
         return next(v for v in self._state.in_app_gyro if v.key == key)
@@ -129,13 +129,14 @@ class SettingsService:
         self._changed(save=False)
         return SettingResult(False, reason)
 
-    def _options(self, joystick=False):
+    def _options(self, joystick=False, *, category=None):
         c = self._catalogue
         if joystick:
             return (OptionCategory("Joystick", (tuple(Option(x, x) for x in c.JOYSTICK_OPTIONS),)),)
-        # The classic categorized selector offers all categories for every button.
+        category = category or self._config.get_current_category()
         return tuple(OptionCategory(title, tuple(tuple(Option(x, c.back_button_label(x))
-            for x in row) for row in rows)) for title, rows in c.BACK_BUTTON_CATEGORIES)
+            for x in row) for row in rows)) for title, rows in c.BACK_BUTTON_CATEGORIES
+            if title != "PS Input" or category not in c.NON_PS_MAPPING_CATEGORIES)
 
     def _display(self, value, key=None):
         from ..helpers import format_input_display, parse_mouse_click_mapping
@@ -252,13 +253,13 @@ class SettingsService:
             AutoDisconnectView(g("auto_disconnect_mode", "OFF"), g("auto_disconnect_days", 0),
                 g("auto_disconnect_hours", 0), g("auto_disconnect_minutes", 0)),
             AppSettingsView(g("open_when_startup", False), g("start_minimized", False),
-                g("power_saving_mode", "Off"), g("ui_mode", "modern"), g("change_profile_mode", "Manual")),
+                g("power_saving_mode", "Off"), g("change_profile_mode", "Manual")),
             tuple(self._activation_view(key) for key in (
                 *(k for k, _, _ in INPUTS),
                 *(stick + "_" + direction for stick in ("l_joystick", "r_joystick")
                   for direction in ("up", "down", "left", "right", "click")))))
 
-    def _activation_view(self, key, values=None):
+    def _activation_view(self, key, values=None, *, category=None):
         values = {k: deepcopy(values.get(k, v)) for k, v in IN_APP_DEFAULTS.items()} if values is not None else {k: self._config.get_mapping_setting_scoped(key + "_in_app_gyro_" + k, deepcopy(v), None)
                   for k, v in IN_APP_DEFAULTS.items()}
         dz = bool(self._catalogue.normalize_dampening_inputs(values["deadzone_mode"]))
@@ -278,9 +279,10 @@ class SettingsService:
                 tuple(self._catalogue.SWITCH_INPUT_DAMPENING_OPTIONS) if selection else (),
                 0 if numeric else None, 100 if name == "dampening_amount" else None,
                 1 if name == "dampening_amount" else None, visible))
-        return InAppGyroView(key, tuple(controls), self._options(),
+        options = self._options(category=category)
+        return InAppGyroView(key, tuple(controls), options,
             self._mapping_row(key + "_in_app_gyro_simul", "Simultaneous input", "activation",
-                              next(c.value for c in controls if c.key == "simul"), default="None"))
+                              next(c.value for c in controls if c.key == "simul"), options=options, default="None"))
 
     def _gyro_view(self):
         c = self._config
@@ -611,14 +613,6 @@ class SettingsService:
             c, current, mode, self._runtime.current_controllers, self._modules, lambda mode: None)
         self._changed("power_saving_mode", "app", save=False)
         return SettingResult(True, ui_priority_policy="above_normal" if mode in ("Auto", "Full") else "restore_base")
-
-    @on_core
-    def set_ui_mode(self, mode):
-        if mode not in ("classic", "modern"):
-            return self._reject("invalid_ui_mode")
-        settings_writes.set_ui_mode(self._config, mode)
-        self._changed("ui_mode", "app", save=False)
-        return SettingResult(True, restart_required=True)
 
     @on_core
     def begin_batch(self):

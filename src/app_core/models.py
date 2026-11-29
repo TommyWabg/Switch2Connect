@@ -442,7 +442,6 @@ class AppSettingsView:
     run_at_startup: bool
     start_minimized: bool
     power_saving_mode: str
-    ui_mode: str
     change_profile_mode: str = "Manual"
 
 
@@ -465,4 +464,3 @@ class SettingResult:
     ok: bool
     reason: str | None = None
     ui_priority_policy: str | None = None
-    restart_required: bool = False

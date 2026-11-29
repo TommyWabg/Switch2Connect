@@ -1,7 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
 import os
 import hashlib
-import re
 from pathlib import Path
 from PyInstaller.archive.readers import CArchiveReader
 import sys
@@ -9,15 +8,17 @@ import pkgutil
 import PySide6
 import yaml
 sys.path.insert(0, os.path.join(SPECPATH, "src"))
+from app_version import APP_VERSION
 from PyInstaller.utils.hooks import collect_all, collect_submodules, collect_data_files
 
 root = Path(SPECPATH)
+diagnostic = os.environ.get("SWITCH2CONNECT_DIAGNOSTIC_BUILD") == "1"
 release = Path(os.environ.get("SWITCH2CONNECT_UPSTREAM_EXE") or
-               root / "build/upstream-v3.4/Switch2Connect_v3.4.exe")
+               root / "build/upstream-v3.5/Switch2Connect_v3.5.exe")
 with release.open("rb") as stream:
     digest = hashlib.file_digest(stream, "sha256").hexdigest()
-if digest != "5f2b61f4ba8f88c3f201710fd718676731308dad843e5a1fea7c5831eb8d2829":
-    raise ValueError("The upstream executable must be the official Switch2Connect_v3.4.exe")
+if digest != "ae8c15f7359f20ee4ab468491a4691f01ae598cd700ac069b7b6e1e758cc9ee2":
+    raise ValueError("The upstream executable must be the official Switch2Connect_v3.5.exe")
 
 # Upstream publishes the current firmware manifest, driver installer and reset
 # config in its release. Its source tree contains an older firmware manifest.
@@ -55,15 +56,15 @@ hiddenimports = [
     "driver_install_helper", "usb_hid_controller", "usbip_server", "usbip_dualsense_server",
     "dualsense_descriptors", "dualsense_structs", "dualsense_haptic", "audio_endpoint_guard",
     "usb.core", "usb.util", "win32com.client", "comtypes.client", "comtypes.automation",
-    "kofi_webview", "clr", "proxy_tools", "bottle",
+    "cemuhook_udp", "hidhide", "keyboard_output", "raw_input_mouse", "usb_serial_bridge",
 ]
-for package in ("vgamepad", "imufusion", "bleak", "winrt", "bluetooth", "hid", "libusb_package", "comtypes", "webview"):
+for package in ("vgamepad", "imufusion", "bleak", "winrt", "bluetooth", "hid", "libusb_package", "comtypes"):
     extra_data, extra_binaries, extra_imports = collect_all(package)
     datas.extend(extra_data)
     binaries.extend(extra_binaries)
     hiddenimports.extend(extra_imports)
 
-# Dynamic page factories and CLI-selected composition roots are invisible to analysis.
+# Dynamic page factories and core services are invisible to analysis.
 hiddenimports += collect_submodules('ui_modern') + collect_submodules('app_core')
 hiddenimports += collect_submodules('qfluentwidgets') + collect_submodules('qframelesswindow')
 datas += collect_data_files('qfluentwidgets') + collect_data_files('qframelesswindow')
@@ -82,8 +83,7 @@ qt_excludes = ['PySide6.' + name for name in (
 unused_qt_prefixes = ('QtWebEngine', 'Qt3D', 'QtMultimedia', 'QtQuick', 'QtQml', 'QtPdf')
 qt_excludes += ['PySide6.' + module.name for module in pkgutil.iter_modules(PySide6.__path__)
                 if module.name.startswith(unused_qt_prefixes)]
-# Ko-fi uses WebView2 on Windows; its optional Qt adapter would pull WebEngine back in.
-qt_excludes += ['webview.platforms.qt', 'PyQt5', 'PyQt6', 'PySide2']
+qt_excludes += ['PyQt5', 'PyQt6', 'PySide2']
 
 a = Analysis(
     ['src/gui.py'],
@@ -93,7 +93,7 @@ a = Analysis(
     hiddenimports=hiddenimports,
     hookspath=[],
     hooksconfig={},
-    runtime_hooks=[],
+    runtime_hooks=[str(root / "tools/enable_system_bt_diagnostics.py")] if diagnostic else [],
     excludes=qt_excludes,
     noarchive=False,
     optimize=0,
@@ -102,7 +102,6 @@ a = Analysis(
 # can have the same filename and versioned exports that Qt cannot load.
 a.binaries = [entry for entry in a.binaries if Path(entry[0]).name.lower() not in {"icuuc.dll", "icuin.dll"}]
 pyz = PYZ(a.pure)
-version = re.search(r'^APP_VERSION = "([^"]+)"', (root / "src/gui.py").read_text(encoding="utf8"), re.M)[1]
 
 exe = EXE(
     pyz,
@@ -110,14 +109,14 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name=f"Switch2Connect_{version}",
+    name=f"Switch2Connect_{APP_VERSION}" + ("_log" if diagnostic else ""),
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
     upx=False,
     upx_exclude=[],
     runtime_tmpdir=None,
-    console=False,
+    console=diagnostic,
     disable_windowed_traceback=False,
     argv_emulation=False,
     target_arch=None,

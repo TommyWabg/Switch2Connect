@@ -116,9 +116,9 @@ def test_shifted_joystick_mouse_callback_precedes_final_save():
                      ("stick_scale", 4.2), "save"]
 
 
-def test_installer_poll_seam_keeps_first_poll_and_retry_at_200_ms():
+def test_installer_worker_waits_between_polls_and_closes_handle():
     from app_core import driver_actions
-    trace, pending, results = [], [], []
+    trace = []
     statuses = iter((258, 0))
     def wait(handle, timeout):
         trace.append(("wait", handle, timeout))
@@ -126,18 +126,13 @@ def test_installer_poll_seam_keeps_first_poll_and_retry_at_200_ms():
     def exit_code(handle, pointer):
         pointer._obj.value = 3010
         trace.append(("exit", handle))
+        return True
     kernel = NS(WaitForSingleObject=wait, GetExitCodeProcess=exit_code,
                 CloseHandle=lambda handle: trace.append(("close", handle)))
-    def schedule(ms, callback):
-        trace.append(("after", ms))
-        pending.append(callback)
-    driver_actions.poll_process(7, kernel, schedule, results.append)
-    assert trace == [("after", 200)]
-    pending.pop(0)()
-    assert trace[-1] == ("after", 200)
-    pending.pop(0)()
-    assert results == [3010]
-    assert trace[-2:] == [("exit", 7), ("close", 7)]
+    code = driver_actions.wait_process(7, kernel, lambda seconds: trace.append(("sleep", seconds)))
+    assert code == 3010
+    assert trace == [("sleep", .2), ("wait", 7, 0), ("sleep", .2), ("wait", 7, 0),
+                     ("exit", 7), ("close", 7)]
 
 
 def test_gyro_countdown_scheduler_keeps_classic_order():
@@ -163,17 +158,3 @@ def test_backend_context_alias_and_mapping_write_seam():
     context.firmware_busy = True
     assert context.firmware_busy and owner == {"busy": True}
     assert writes == [("firmware_busy", True)]
-
-
-def test_classic_ui_port_preserves_custom_dialog_buttons():
-    import ast
-    from pathlib import Path
-    tree = ast.parse((Path(__file__).resolve().parents[2] / "src/gui.py").read_text(encoding="utf-8"))
-    adapter = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "TkUiPort")
-    namespace = {}
-    exec(compile(ast.Module(body=[adapter], type_ignores=[]), "gui-adapter", "exec"), namespace)
-    calls = []
-    window = NS(custom_messagebox=lambda *args, **kwargs: calls.append((args, kwargs)) or True)
-    port = namespace["TkUiPort"](window, custom=True)
-    assert port.ask_yes_no("Reset Profile", "Reset?", yes="Yes", no="No")
-    assert calls == [(("Reset Profile", "Reset?"), {"type": "yesno", "confirm_text": "Yes", "cancel_text": "No"})]

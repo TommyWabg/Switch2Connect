@@ -1,4 +1,7 @@
 # Switch 2 Connect
+
+This fork uses the Qt desktop interface. The release badges and store links below point to the original project. To run this fork, see [Running and building the modern fork](#running-and-building-the-modern-fork).
+
 ### The ultimate app to connect your Switch 2 Joy-Cons, Switch 2 Pro Controller, and NSO GameCube Controller with standard Bluetooth or ESP32-S3 N16R8 and seamlessly integrate them into the Windows gaming ecosystem.
 <p align="center">
  <a href="https://github.com/TommyWabg/Switch2Connect/releases/latest/download/Switch2Connect_v3.5.exe"><img width="200" alt="icon" src="https://github.com/TommyWabg/Switch2Connect/blob/main/resources/images/icon.png" />
@@ -286,12 +289,14 @@ Happy gaming, and thank you for your generous support!
 * **[RyanCopley/NSO-GameCube-Controller-Pairing-App](https://github.com/RyanCopley/NSO-GameCube-Controller-Pairing-App):** Reference for all NSO GameCube Controller related features. Also a reference for BLE throughput optimized mode.
 * **[DarkEslariate/m12-pro-support](https://github.com/DarkEslariate/Switch2Connect/tree/m12-pro-support):** Mobapad M12 Pro Joy-Con support.
 
-## New interface (beta)
+## Running and building the modern fork
 
-This fork opens the modern interface by default. Select **Settings → Interface** to switch to the classic interface. The **Try the new interface** button switches back. Use `--ui=modern` or `--ui=classic` to override the saved preference for one launch.
+Launch the Qt interface with `RUN ME.bat` or `python src/gui.py`. Existing configurations and shortcuts that selected the classic interface now open Qt.
+
+Controller discovery, input processing and emulation retain their upstream module paths. When merging upstream interface changes, carry mapping and device behaviour into `src/app_core` and expose it through `src/ui_modern`. The launcher also dispatches the packaged DualSense server child.
 
 The modern interface supports English and Simplified Chinese. It follows the Windows display language by default. Choose **Settings → Interface → Language** to override it, then restart the app.
 
 现代界面支持简体中文。在 **设置 → 界面 → 语言** 中可选择跟随系统、English 或简体中文，重启应用后生效。
 
-To build the Windows executable, install `requirements.txt` in a Python 3.11 environment and run `package.bat`. The build uses the official v3.4 release for driver installers, firmware and package defaults. For an offline build, set `SWITCH2CONNECT_UPSTREAM_EXE` to a local copy of the official `Switch2Connect_v3.4.exe`.
+To build the Windows executable, install `requirements.txt` in a Python 3.11 environment and run `package.bat`. Use `package_with_log.bat` for a console build with system Bluetooth diagnostics. The build uses the official v3.5 release for driver installers, firmware and package defaults. For an offline build, set `SWITCH2CONNECT_UPSTREAM_EXE` to a local copy of the official `Switch2Connect_v3.5.exe`.

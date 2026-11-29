@@ -40,7 +40,7 @@ def read_vigembus_uninstall_log():
 
 
 
-def launch_elevated(lp_file, lp_params, hwnd, prepare_foreground, lp_dir=None, hide=True):
+def launch_elevated(lp_file, lp_params, hwnd, lp_dir=None, hide=True):
     """Launch a process elevated (UAC runas), bringing the consent prompt to the
     foreground and hiding the child window. Used for every driver install/uninstall
     so the PowerShell console never pops up (progress is shown in the app's own
@@ -48,6 +48,10 @@ def launch_elevated(lp_file, lp_params, hwnd, prepare_foreground, lp_dir=None, h
     Returns hProcess (int) or None if the launch failed / UAC was declined.
     """
     from .helpers import SHELLEXECUTEINFOW
+    from ctypes import wintypes
+    execute = ctypes.windll.shell32.ShellExecuteExW
+    execute.argtypes = [ctypes.POINTER(SHELLEXECUTEINFOW)]
+    execute.restype = wintypes.BOOL
     info = SHELLEXECUTEINFOW()
     info.cbSize = ctypes.sizeof(info)
     info.fMask = 0x00000040
@@ -57,13 +61,11 @@ def launch_elevated(lp_file, lp_params, hwnd, prepare_foreground, lp_dir=None, h
     info.lpParameters = lp_params
     info.lpDirectory = lp_dir
     info.nShow = 0 if hide else 1  # SW_HIDE vs SW_SHOWNORMAL
-    # Grant foreground rights + drop any modal grab so the UAC consent prompt comes
-    # to the front instead of only flashing in the taskbar.
+    # Allow the UAC consent prompt to come to the foreground.
     try:
-        prepare_foreground()
         ctypes.windll.user32.AllowSetForegroundWindow(-1)  # ASFW_ANY
     except Exception:
         pass
-    if not ctypes.windll.shell32.ShellExecuteExW(ctypes.byref(info)):
+    if not execute(ctypes.byref(info)):
         return None
     return info.hProcess

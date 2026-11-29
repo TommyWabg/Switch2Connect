@@ -42,7 +42,7 @@ def apply_toggle(owner, fn, read):
 
 
 def apply_change(owner, fn, *args, old_args=None, undo=None, label=None,
-                 row=None, after=None, restart=False, rollback=None, on_finished=None, **kwargs):
+                 row=None, after=None, rollback=None, on_finished=None, **kwargs):
     if rollback is None:
         saved = [(state, getattr(owner, render))
                  for state, render in (("_settings_state", "apply_settings"),
@@ -83,8 +83,6 @@ def apply_change(owner, fn, *args, old_args=None, undo=None, label=None,
         policy = getattr(result, "ui_priority_policy", None)
         if policy and hasattr(owner, "apply_priority"):
             owner.apply_priority(policy)
-        if restart and getattr(result, "restart_required", False):
-            owner.request_restart()
         if after:
             after(result)
         if on_finished:

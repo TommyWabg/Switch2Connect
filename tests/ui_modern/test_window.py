@@ -1,5 +1,4 @@
 from dataclasses import replace
-import pytest
 from app_core import events
 from app_core.events import TaskState, Toast
 from PySide6.QtCore import QPoint
@@ -105,25 +104,6 @@ def test_undo_and_player_menu_routes(window, pump):
     card.menu.close()
 
 
-@pytest.mark.parametrize("expired_toast", [False, True])
-def test_classic_switch_confirmation(window, pump, monkeypatch, expired_toast):
-    w, core=window; restarts=[]
-    if expired_toast:
-        from shiboken6 import delete, isValid
-        monkeypatch.setattr(w, 'isActiveWindow', lambda: True)
-        w.toast('Previous change', undo=lambda: None)
-        old = w._toast
-        old.close()
-        delete(old)
-        assert not isValid(old)
-    w.quit_requested.connect(restarts.append)
-    w.settings.classic.click(); pump()
-    assert not any(c[0]=="settings.set_ui_mode" for c in core.calls)
-    w.settings.confirmation.accept(); pump(lambda: bool(restarts), timeout=1)
-    assert ("settings.set_ui_mode", ("classic",), {}) in core.calls
-    assert restarts==[True]
-
-
 def test_toast_replaces_deleted_bar(window, monkeypatch):
     from shiboken6 import delete, isValid
     w, _ = window
@@ -143,16 +123,15 @@ def test_change_notification_failure_does_not_interrupt_completion(app, pump):
     owner = QWidget()
     calls = []
     owner.apply_priority = lambda policy: calls.append(('priority', policy))
-    owner.request_restart = lambda: calls.append('restart')
 
     def broken_toast(*args, **kwargs):
         calls.append('toast')
         raise RuntimeError('Internal C++ object (InfoBar) already deleted')
 
     owner.toast = broken_toast
-    apply_change(owner, lambda: SettingResult(True, ui_priority_policy='high', restart_required=True),
-                 undo=lambda: None, restart=True, after=lambda result: calls.append('after'),
+    apply_change(owner, lambda: SettingResult(True, ui_priority_policy='high'),
+                 undo=lambda: None, after=lambda result: calls.append('after'),
                  on_finished=lambda: calls.append('finished'))
     pump(lambda: 'toast' in calls)
-    assert calls == [('priority', 'high'), 'restart', 'after', 'finished', 'toast']
+    assert calls == [('priority', 'high'), 'after', 'finished', 'toast']
     owner.close()

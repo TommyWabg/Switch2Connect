@@ -533,10 +533,3 @@ def commit_recorded_mapping(config, key, tokens, mode, scope, live_save=lambda k
 def set_change_profile_mode(config, val):
     config.change_profile_mode = val
     config.save_config()
-
-
-def set_ui_mode(config, mode):
-    """Persist the interface choice synchronously: both callers exit right after."""
-    from .profile_io import write_config_yaml
-    config.ui_mode = mode
-    write_config_yaml(config, {"ui_mode": mode})

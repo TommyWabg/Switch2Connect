@@ -395,7 +395,7 @@ def poll_combo(s, button_map, recorded_seq, pressed_keys, end_recording, schedul
     if not getattr(s, 'recording_controllers', False):
         return
     any_pressed = False
-    reverse_map = {v: k for k, v in button_map.items() if k not in ["Capture", "PS_C_Click"]}
+    reverse_map = {v: k for k, v in button_map.items() if k not in ("Capture", "PS_C_Click") and v.bit_count() == 1}
     for vc in getattr(s, 'current_controllers', []):
         if vc is None:
             continue

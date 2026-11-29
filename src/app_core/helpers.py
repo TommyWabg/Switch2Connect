@@ -63,17 +63,6 @@ class SHELLEXECUTEINFOW(ctypes.Structure):
     ]
 
 
-class WINDOWPLACEMENT(ctypes.Structure):
-    _fields_ = [
-        ("length", wintypes.UINT),
-        ("flags", wintypes.UINT),
-        ("showCmd", wintypes.UINT),
-        ("ptMinPosition", wintypes.POINT),
-        ("ptMaxPosition", wintypes.POINT),
-        ("rcNormalPosition", wintypes.RECT),
-    ]
-
-
 def normalize_app_path(path):
     if not path:
         return ""

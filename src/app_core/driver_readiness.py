@@ -1,18 +1,9 @@
-"""Classic driver readiness checks shared by both interfaces."""
+"""Driver readiness checks and repair prompts."""
 import logging
 import os
 
 logger = logging.getLogger(__name__)
 
-
-def run_check(steps):
-    """Classic actions finish inline; the modern executor awaits yielded futures."""
-    try:
-        value = next(steps)
-        while True:
-            value = steps.send(value)
-    except StopIteration as done:
-        return done.value
 
 def check_vigembus_installation(config, ui, module, action, refresh, packaged_options,
                                close_manager, status_query, select_driver,

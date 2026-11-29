@@ -3,7 +3,6 @@ from pathlib import Path
 import subprocess
 import sys
 
-import pytest
 import yaml
 
 
@@ -16,13 +15,9 @@ def test_pro2_desktop_source_seed_matches_importable_profile():
     assert seed["profiles"]["Pro 2 GL Desktop"] == preset["profiles"]["Pro 2 GL Desktop"]
 
 
-@pytest.mark.parametrize("value,expected", [
-    (None, "modern"), ("classic", "classic"), ("modern", "modern"),
-    ("invalid", "modern"), (False, "modern"), (["modern"], "modern"),
-])
-def test_ui_mode_load_and_round_trip(core_tmp_path, value, expected):
+def test_legacy_interface_preference_is_ignored(core_tmp_path):
     tmp_path = core_tmp_path
-    initial = {} if value is None else {"ui_mode": value}
+    initial = {"ui_mode": "classic"}
     # JSON is valid YAML and needs no application imports in this test process.
     (tmp_path / "config.yaml").write_text(json.dumps(initial), encoding="utf-8")
     src = str(Path(__file__).resolve().parents[2] / "src")
@@ -41,16 +36,41 @@ import config
 from app_core.helpers import MACHINE_LOCAL_CONFIG_KEYS
 assert 'ui_mode' in MACHINE_LOCAL_CONFIG_KEYS
 assert config.CONFIG.config_file_path == {str(tmp_path / 'config.yaml')!r}
-assert config.CONFIG.ui_mode == {expected!r}
-for mode in ('modern', 'classic'):
-    config.CONFIG.ui_mode = mode
+assert not hasattr(config.CONFIG, "ui_mode")
+for minimized in (True, False):
+    config.CONFIG.start_minimized = minimized
     config.CONFIG.save_config()
     for thread in threads:
         thread.join(5)
         assert not thread.is_alive()
     reloaded = config.Config('this_argument_is_ignored.yaml')
     assert reloaded.config_file_path == {str(tmp_path / 'config.yaml')!r}
-    assert reloaded.ui_mode == mode
+    assert reloaded.start_minimized is minimized
+"""
+    result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=20)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_ps_touchpad_mappings_in_existing_profiles(core_tmp_path):
+    categories = {
+        key: {"gl_mapping": "PS_L_Click", "l_joystick_custom": {"up": "PS_R_Click"}}
+        for key in ("ps4", "ps5_winuhid", "ps5_usbip", "xbox", "switch1", "switch2")
+    }
+    (core_tmp_path / "config.yaml").write_text(json.dumps({
+        "profiles": {"Default": categories}, "active_profile": "Default",
+    }), encoding="utf-8")
+    src = str(Path(__file__).resolve().parents[2] / "src")
+    script = f"""
+import sys
+sys.path.insert(0, {src!r})
+sys._MEIPASS = {str(core_tmp_path)!r}
+from config import CONFIG, SWITCH_BUTTONS
+for side in ("L", "R"):
+    assert SWITCH_BUTTONS[f"PS_{{side}}_Click"] == (SWITCH_BUTTONS[f"PS_{{side}}_Touch"] | SWITCH_BUTTONS["PS_C_Click"])
+for name in {tuple(categories)!r}:
+    category = CONFIG.profiles["Default"][name]
+    assert category["gl_mapping"] == ("PS_L_Click" if name.startswith("ps") else "Default")
+    assert category["l_joystick_custom"]["up"] == ("PS_R_Click" if name.startswith("ps") else "Default")
 """
     result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=20)
     assert result.returncode == 0, result.stdout + result.stderr

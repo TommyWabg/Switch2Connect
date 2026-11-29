@@ -21,7 +21,7 @@ def catalogue():
     # Load only pure catalogue literals/functions, never the CONFIG singleton.
     source = Path(__file__).parents[2] / "src" / "config.py"
     tree = ast.parse(source.read_text(encoding="utf-8"))
-    names = {"BACK_BUTTON_CATEGORIES", "BACK_BUTTON_LABELS", "JOYSTICK_OPTIONS",
+    names = {"BACK_BUTTON_CATEGORIES", "NON_PS_MAPPING_CATEGORIES", "BACK_BUTTON_LABELS", "JOYSTICK_OPTIONS",
              "MOUSE_CLICK_BACK_BUTTON_TOKENS", "SWITCH_INPUT_DAMPENING_OPTIONS",
              "_DAMPENING_INPUT_ALIASES", "_LEGACY_DAMPENING_MODES", "GYRO_LOCK_TOKEN",
              "MODE_SHIFT_TOKEN", "IN_APP_GYRO_TOKEN"}
@@ -123,7 +123,7 @@ def test_views_and_refresh_are_immutable(rig):
     assert e.s.mapping().rows[1].label == "Capture:"
     assert {v.title for v in e.s.mapping().rows[0].options} == {"General", "In-app Gyro", "Switch Input", "PS Input", "Windows", "Media Keys", "Mouse Click"}
     before = e.s.state()
-    with pytest.raises(FrozenInstanceError): before.app.ui_mode = "modern"
+    with pytest.raises(FrozenInstanceError): before.app.start_minimized = True
     e.c.maps[None, "a"] = "Custom[Tap]:VK_A+MB_1+VK_CONTROL"
     e.bus.publish(events.SETTINGS_CHANGED, events.SettingsChanged())
     row = next(r for r in e.s.mapping().rows if r.key == "a")
@@ -350,7 +350,6 @@ def test_app_time_batch_close_and_power_wake(rig):
     e.s.end_batch(); assert e.c._save_suppressed
     e.s.end_batch(); assert e.c.disk_saves == 1 and not e.c._save_suppressed
     assert not e.s.end_batch().ok
-    assert not e.s.set_ui_mode("bad").ok
     assert e.s.state().app.start_minimized
     e.s.set_auto_disconnect_mode("Inactive")
     e.s.set_auto_disconnect_time("", "100", "120")
@@ -488,11 +487,16 @@ def test_activation_numeric_parser_uses_classic_clamping(rig, value, expected):
     assert rig.c.get_mapping_setting_scoped("a_in_app_gyro_deadzone_amount", None, None) == expected
 
 
-def test_ui_mode_is_written_before_returning(rig, core_tmp_path):
-    import threading, yaml
-    e = rig
-    e.c.config_file_path, e.c._save_lock = str(core_tmp_path / "config.yaml"), threading.Lock()
-    (core_tmp_path / "config.yaml").write_text(yaml.safe_dump({"ui_mode": "classic", "other": 1}), encoding="utf-8")
-    assert e.s.set_ui_mode("modern").restart_required
-    assert yaml.safe_load((core_tmp_path / "config.yaml").read_text(encoding="utf-8")) == {"ui_mode": "modern", "other": 1}
-    assert e.c.ui_mode == "modern"
+@pytest.mark.parametrize("category,expected", [
+    ("ps4", True), ("ps5_winuhid", True), ("ps5_usbip", True),
+    ("xbox", False), ("switch1", False), ("switch2", False),
+])
+def test_ps_mapping_options_follow_emulation_category(rig, monkeypatch, category, expected):
+    monkeypatch.setattr(rig.c, "get_current_category", lambda: category)
+    rig.bus.publish(events.SETTINGS_CHANGED, events.SettingsChanged())
+    for scope in (None, SHIFT_SCOPE):
+        options = rig.s.mapping(scope).rows[0].options
+        ps_group = next((group for group in options if group.title == "PS Input"), None)
+        assert bool(ps_group) is expected
+        if expected:
+            assert {"PS_L_Click", "PS_R_Click"} <= {o.value for row in ps_group.rows for o in row}

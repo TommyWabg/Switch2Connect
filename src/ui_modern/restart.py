@@ -1,16 +1,8 @@
-"""UI-neutral dispatch and relaunch helpers (safe for classic imports)."""
+"""Restart the app after a language change."""
 import os
 from pathlib import Path
 import subprocess
 import sys
-
-
-def resolve_ui_mode(argv, config_value):
-    mode = config_value if config_value in ("classic", "modern") else "modern"
-    for arg in argv:
-        if arg in ("--ui=modern", "--ui=classic"):
-            mode = arg.split("=", 1)[1]
-    return mode
 
 
 def relaunch_args():

@@ -15,11 +15,11 @@ logger = logging.getLogger(__name__)
 
 
 class DriverInstallMixin:
-    def _launch_elevated(self, lp_file, lp_params, progress_win=None, lp_dir=None, hide=True):
+    def _launch_elevated(self, lp_file, lp_params, lp_dir=None, hide=True):
         if self._launch_override is not None:
             return self._launch_override(lp_file, lp_params, lp_dir=lp_dir, hide=hide)
         return driver_logs.launch_elevated(
-            lp_file, lp_params, self._ui.native_window_handle() or 0, lambda: None, lp_dir, hide)
+            lp_file, lp_params, self._ui.native_window_handle() or 0, lp_dir, hide)
     def _wait_process(self, handle):
         if self._wait_override is not None:
             return self._wait_override(handle)

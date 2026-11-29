@@ -526,25 +526,6 @@ def run_vigembus_install(c, show_success_msg=True):
     return ok
 
 
-def poll_process(handle, kernel, schedule, complete, collect_exit=True):
-    import ctypes
-    from ctypes import wintypes
-    def check_process():
-        if handle:
-            res = kernel.WaitForSingleObject(handle, 0)
-            if res == 258:
-                schedule(200, check_process)
-                return
-            code = wintypes.DWORD()
-            if collect_exit:
-                kernel.GetExitCodeProcess(handle, ctypes.byref(code))
-            kernel.CloseHandle(handle)
-            complete(code.value)
-        else:
-            complete(None)
-    schedule(200, check_process)
-
-
 def toggle_hidhide(config, module, ui, schedule, alive, hide, unhide, complete):
     # Capture the intended target once, from the current live driver state.
     try:
@@ -598,13 +579,31 @@ def toggle_hidhide(config, module, ui, schedule, alive, hide, unhide, complete):
 
 
 def wait_process(handle, kernel, sleep):
-    pending, result = [], []
-    poll_process(handle, kernel, lambda ms, callback: pending.append((ms, callback)), result.append)
-    while pending:
-        milliseconds, callback = pending.pop(0)
-        sleep(milliseconds / 1000.)
-        callback()
-    return result[0]
+    """Wait on the installer worker and release the native handle on every exit."""
+    import ctypes
+    from ctypes import wintypes
+
+    kernel.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    kernel.WaitForSingleObject.restype = wintypes.DWORD
+    kernel.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+    kernel.GetExitCodeProcess.restype = wintypes.BOOL
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel.CloseHandle.restype = wintypes.BOOL
+
+    try:
+        while True:
+            sleep(0.2)
+            status = kernel.WaitForSingleObject(handle, 0)
+            if status == 0:  # WAIT_OBJECT_0
+                break
+            if status != 258:  # WAIT_TIMEOUT
+                raise ctypes.WinError()
+        code = wintypes.DWORD()
+        if not kernel.GetExitCodeProcess(handle, ctypes.byref(code)):
+            raise ctypes.WinError()
+        return code.value
+    finally:
+        kernel.CloseHandle(handle)
 
 
 def save_hidhide_prompt_suppression(config, checked):

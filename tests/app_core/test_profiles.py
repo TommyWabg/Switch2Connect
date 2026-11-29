@@ -176,7 +176,8 @@ def setup(core_tmp_path, monkeypatch):
     service = ProfileService(bus, executor, ui, runtime, config=cfg, driver_switcher=drivers,
                              clock=lambda: executor.now, foreground_app_reader=lambda: foreground[0],
                              keyboard_initialize=lambda: log.append(("keyboard",)), utils_module=utils,
-                             button_map={"A": 1, "B": 2, "Capture": 4, "PS_C_Click": 8})
+                             button_map={"A": 1, "B": 2, "Capture": 4, "PS_C_Click": 8,
+                                         "PS_L_Click": 9, "PS_R_Click": 10})
     return SimpleNamespace(service=service, cfg=cfg, executor=executor, bus=bus, ui=ui,
                            runtime=runtime, utils=utils, drivers=drivers, foreground=foreground,
                            log=log, path=core_tmp_path)

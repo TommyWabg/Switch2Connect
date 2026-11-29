@@ -2,8 +2,9 @@ from ...widgets.changes import apply_change, apply_setting, apply_toggle
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QWidget, QHBoxLayout
 from ...widgets.controls import ComboBox
-from qfluentwidgets import (PushButton, HyperlinkButton, SwitchButton, BodyLabel, MessageBox,
+from qfluentwidgets import (PushButton, HyperlinkButton, SwitchButton, BodyLabel,
                             FluentIcon)
+from app_version import APP_VERSION
 from app_core import events
 from app_core.models import WIN32_BACKEND, WINUHID_BACKEND
 from ...widgets.display import setting_title
@@ -17,7 +18,7 @@ from .firmware import FirmwareManagerDialog
 
 class SettingsPage(ServicePage):
     def __init__(self, core, toast, request_restart=lambda: None, apply_priority=lambda policy: None,
-                 parent=None, *, hide_to_tray=None, version='v3.4-modern-preview.8'):
+                 parent=None, *, hide_to_tray=None, version=APP_VERSION):
         super().__init__('Settings', core, toast, parent)
         self.request_restart, self.apply_priority, self.hide_to_tray = request_restart, apply_priority, hide_to_tray
         self.driver_rows = {}
@@ -77,9 +78,6 @@ class SettingsPage(ServicePage):
         app.row('Close button behavior', self.close_behavior)
         self.close_behavior.currentIndexChanged.connect(lambda i: self.set_close_behavior(self.close_behavior.itemData(i)))
         interface = SettingsGroup('Interface', self.content); self.box.addWidget(interface)
-        self.classic = PushButton(tr('Use classic interface'), interface)
-        interface.row('Switch interface', self.classic, 'Switch 2 Connect will restart.')
-        self.classic.clicked.connect(self.switch_classic)
         self.theme = ComboBox(interface)
         for value in ('System', 'Light', 'Dark'):
             self.theme.addItem(tr(value), userData=value)
@@ -116,7 +114,7 @@ class SettingsPage(ServicePage):
     def on_bus_event(self, topic, payload):
         if topic == events.SETTINGS_CHANGED:
             keys = getattr(payload, 'keys', None)
-            if not keys or keys.intersection({'app', 'open_when_startup', 'run_at_startup', 'start_minimized', 'power_saving_mode', 'ui_mode'}):
+            if not keys or keys.intersection({'app', 'open_when_startup', 'run_at_startup', 'start_minimized', 'power_saving_mode'}):
                 call_core(self.core.settings.state, on_result=self.apply_settings)
         elif topic == events.DRIVER_STATE_CHANGED: self.apply_driver(payload)
         elif topic == events.ESP32_STATE_CHANGED: self.apply_esp32(payload)
@@ -207,17 +205,6 @@ class SettingsPage(ServicePage):
     def hide_window(self):
         callback = self.hide_to_tray or getattr(self.window(), 'hide_to_tray', None)
         if callback: callback()
-
-    def switch_classic(self):
-        dialog = MessageBox(tr('Switch interface'), tr('Switch to the classic interface? Switch 2 Connect will restart.'), self.window())
-        dialog.yesButton.setText(tr('Switch interface now'))
-        dialog.cancelButton.setText(tr('Cancel'))
-        def finished(accepted):
-            if accepted:
-                apply_change(self, self.core.settings.set_ui_mode, 'classic', restart=True)
-        dialog.finished.connect(finished)
-        self.confirmation = dialog
-        dialog.show()
 
     def manage_firmware(self):
         if hasattr(self, 'firmware_dialog') and self.firmware_dialog.isVisible():

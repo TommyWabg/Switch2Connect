@@ -57,10 +57,10 @@ class FakeService:
                 elif method == "set_auto_disconnect_time":
                     self.core.settings_state = replace(self.core.settings_state, auto_disconnect=AutoDisconnectView(self.core.settings_state.auto_disconnect.mode, *args))
                 else:
-                    key = {"set_run_at_startup": "run_at_startup", "set_start_minimized": "start_minimized", "set_power_saving_mode": "power_saving_mode", "set_ui_mode": "ui_mode"}.get(method)
+                    key = {"set_run_at_startup": "run_at_startup", "set_start_minimized": "start_minimized", "set_power_saving_mode": "power_saving_mode"}.get(method)
                     if key:
                         self.core.settings_state = replace(self.core.settings_state, app=replace(self.core.settings_state.app, **{key: args[0]}))
-                result = SettingResult(True, restart_required=method == "set_ui_mode", ui_priority_policy="above_normal" if method == "set_power_saving_mode" else None)
+                result = SettingResult(True, ui_priority_policy="above_normal" if method == "set_power_saving_mode" else None)
             elif self.name == "profiles":
                 result = ProfileResult(True)
             else:
@@ -83,7 +83,7 @@ class FakeCore:
         self.profiles_state = ProfilesState(("Default", "Gaming"), "Default")
         rumble = RumbleView("Default", (), False, 1, 1, 0, False, False, False, False, False, False, 0, 0, ())
         from app_core.models import GcTriggerView, Option
-        self.settings_state = SettingsState((), (), DeadzoneView(()), tuple(GcTriggerView(scope, "Hair Trigger", (Option("Hair Trigger", "Hair trigger"),)) for scope in (None, "in_app_gyro_mode_mappings")), (), GyroView(()), rumble, AutoDisconnectView("OFF", 0, 0, 15), AppSettingsView(False, False, "Off", "modern"))
+        self.settings_state = SettingsState((), (), DeadzoneView(()), tuple(GcTriggerView(scope, "Hair Trigger", (Option("Hair Trigger", "Hair trigger"),)) for scope in (None, "in_app_gyro_mode_mappings")), (), GyroView(()), rumble, AutoDisconnectView("OFF", 0, 0, 15), AppSettingsView(False, False, "Off"))
     def snapshot_all(self):
         return {events.CONTROLLERS_CHANGED: self.slots, events.DRIVER_STATE_CHANGED: self.driver_state, events.STATUS_CHANGED: self.status, events.PROFILES_CHANGED: self.profiles_state, events.SETTINGS_CHANGED: self.settings_state}
     def start(self):
