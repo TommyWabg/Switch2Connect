@@ -103,12 +103,17 @@ SWITCH_BUTTONS = {
     "PS_L_Touch": 0x04000000,
     "PS_R_Touch": 0x08000000,
     "PS_C_Click": 0x20000000,
+    # Trackpad L/R Click: the L/R touch point plus the physical trackpad click
+    # (PS_C_Click), sent together. Multi-bit masks, so keep them out of any
+    # bit -> name reverse lookups.
+    "PS_L_Click": 0x04000000 | 0x20000000,
+    "PS_R_Click": 0x08000000 | 0x20000000,
     "GC_L_CLICK": 0x40000000,
     "GC_R_CLICK": 0x80000000,
 }
 
 BACK_BUTTON_OPTIONS = [
-    "Default", "Custom", "In-app Gyro", "Gyro Lock", "DJG", "Mode Shift", "Calibration", "Task Manager", "Change Profile", "None", "Home", "Capture", "PrtSc", "On-Screen Keyboard", "Chat", "Mute", "Game Bar", "HDR Toggle", "Play/Pause", "Stop", "Next Track", "Previous Track", "Volume Up", "Volume Down", "Media Mute", "PS_L_Touch", "PS_R_Touch", "PS_C_Click",
+    "Default", "Custom", "In-app Gyro", "Gyro Lock", "DJG", "Mode Shift", "Calibration", "Task Manager", "Change Profile", "None", "Home", "Capture", "PrtSc", "On-Screen Keyboard", "Chat", "Mute", "Game Bar", "HDR Toggle", "Play/Pause", "Stop", "Next Track", "Previous Track", "Volume Up", "Volume Down", "Media Mute", "PS_L_Touch", "PS_R_Touch", "PS_C_Click", "PS_L_Click", "PS_R_Click",
     "A", "B", "X", "Y", "L", "R", "ZL", "ZR",
     "MINUS", "PLUS", "L_STK", "R_STK", "UP", "DOWN", "LEFT", "RIGHT", "GL", "GR",
     "m1 Left Click", "m2 Middle Click", "m3 Right Click", "m4 Backward", "m5 Forward",
@@ -144,7 +149,7 @@ BACK_BUTTON_CATEGORIES = [
         ["Play/Pause", "Stop", "Next Track", "Previous Track", "Volume Up", "Volume Down", "Media Mute"],
     ]),
     ("PS Input", [
-        ["PS_L_Touch", "PS_R_Touch", "PS_C_Click", "Mute"],
+        ["PS_L_Touch", "PS_R_Touch", "PS_C_Click", "PS_L_Click", "PS_R_Click", "Mute"],
     ]),
     ("Windows", [
         ["Game Bar", "PrtSc", "On-Screen Keyboard", "Task Manager", "HDR Toggle"],
@@ -153,6 +158,39 @@ BACK_BUTTON_CATEGORIES = [
         ["m1 Left Click", "m2 Middle Click", "m3 Right Click", "m4 Backward", "m5 Forward"],
     ]),
 ]
+
+# PS Input tokens only make sense when emulating a PS4/PS5 controller. The Back
+# Button Option popup hides the PS Input group in every other Emu Mode, and
+# load_config turns any of these values stored under a non-PS category into
+# "Default".
+PS_INPUT_BACK_BUTTON_TOKENS = frozenset(
+    token for title, rows in BACK_BUTTON_CATEGORIES if title == "PS Input"
+    for row in rows for token in row
+)
+PS_INPUT_SIMULATION_MODES = ("PS4", "PS5")
+NON_PS_MAPPING_CATEGORIES = ("xbox", "switch1", "switch2")
+
+
+def _reset_ps_input_values(node, parent_key=""):
+    """Replace PS Input back-button values in a mapping dict tree with "Default".
+
+    Only selector-backed fields are touched: *_mapping keys, the per-direction
+    values of *_custom joystick dicts, and Joy-Con IR "function"/"simul".
+    Returns the number of values changed."""
+    changed = 0
+    if not isinstance(node, dict):
+        return 0
+    in_custom = str(parent_key).endswith("_custom")
+    for key, val in list(node.items()):
+        if isinstance(val, dict):
+            changed += _reset_ps_input_values(val, key)
+        elif isinstance(val, str) and val in PS_INPUT_BACK_BUTTON_TOKENS:
+            key_s = str(key)
+            if in_custom or key_s.endswith("_mapping") or key_s in ("function", "simul"):
+                node[key] = "Default"
+                changed += 1
+    return changed
+
 
 SWITCH_INPUT_DAMPENING_OPTIONS = [
     "ZL", "L", "MINUS", "Capture", "L_STK", "A", "X",
@@ -213,6 +251,8 @@ BACK_BUTTON_LABELS = {
     "PS_L_Touch": "Trackpad L Touch",
     "PS_R_Touch": "Trackpad R Touch",
     "PS_C_Click": "Trackpad Center Click",
+    "PS_L_Click": "Trackpad L Click",
+    "PS_R_Click": "Trackpad R Click",
     "PrtSc": "Print Screen",
     "Sys Manager": "Task Manager",
     "Media Mute": "Mute",
@@ -966,10 +1006,27 @@ class Config:
         self.auto_disconnect_minutes = int(config.get("auto_disconnect_minutes", 0))
         self._normalize_djg_profiles()
         self._normalize_mode_shift_enabled_profiles()
+        self._normalize_ps_input_non_ps_categories()
 
         # abxy_mode, rumble_mode, vibration_strength, vibration_frequency are now properties managed per Emu Mode category
 
         logger.info(f"Config successfully loaded from {self.config_file_path}")
+
+    def _normalize_ps_input_non_ps_categories(self):
+        """PS Input options are PS4/PS5-only: reset any that a profile stored
+        under the Xbox / Switch 1 / Switch 2 Emu Mode categories to "Default"."""
+        if not isinstance(getattr(self, "profiles", None), dict):
+            return 0
+        changed = 0
+        for prof_name, prof in self.profiles.items():
+            if not isinstance(prof, dict):
+                continue
+            for cat in NON_PS_MAPPING_CATEGORIES:
+                n = _reset_ps_input_values(prof.get(cat))
+                if n:
+                    logger.info(f"Profile '{prof_name}' [{cat}]: reset {n} PS Input mapping(s) to Default")
+                    changed += n
+        return changed
 
     def _normalize_mode_shift_enabled_profiles(self):
         """Normalize old packaged configs to the per-Gyro-Control Mode Shift shape.

@@ -6731,7 +6731,7 @@ bg_color=panel_bg, widths=[8, 10])
                 return
             from config import SWITCH_BUTTONS
             any_pressed = False
-            reverse_map = {v: k for k, v in SWITCH_BUTTONS.items() if k not in ["Capture", "PS_C_Click"]}
+            reverse_map = {v: k for k, v in SWITCH_BUTTONS.items() if k not in ["Capture", "PS_C_Click", "PS_L_Click", "PS_R_Click"]}
             
             for vc in getattr(self, 'current_controllers', []):
                 if vc is None: continue
@@ -8766,12 +8766,17 @@ bg_color=panel_bg, widths=[8, 10])
 
         top_row = tk.Frame(body, bg=background_color)
         top_row.pack(side=tk.TOP, anchor=tk.W)
-        for title in ("General", "In-app Gyro", "PS Input", "Windows", "Mouse Click"):
+        for title in ("General", "In-app Gyro", "Windows", "Mouse Click"):
             render_category(top_row, title)
 
         bottom_row = tk.Frame(body, bg=background_color)
         bottom_row.pack(side=tk.TOP, anchor=tk.W)
-        for title in ("Switch Input", "Media Keys"):
+        # PS Input only applies to PS4/PS5 emulation; hide it in every other Emu Mode.
+        from config import PS_INPUT_SIMULATION_MODES
+        bottom_titles = ["Switch Input", "Media Keys"]
+        if getattr(CONFIG, "simulation_mode", "PS5") in PS_INPUT_SIMULATION_MODES:
+            bottom_titles.append("PS Input")
+        for title in bottom_titles:
             render_category(bottom_row, title)
 
         # Pre-realize and paint the popup off-screen so every button is already drawn with
