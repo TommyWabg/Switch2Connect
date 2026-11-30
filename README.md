@@ -1,4 +1,7 @@
 # Switch 2 Connect
+
+This fork uses the Qt desktop interface. The release badges and store links below point to the original project. To run this fork, see [Running and building the modern fork](#running-and-building-the-modern-fork).
+
 ### The ultimate app to connect your Switch 2 Joy-Cons, Switch 2 Pro Controller, and NSO GameCube Controller with standard Bluetooth or ESP32-S3 N16R8 and seamlessly integrate them into the Windows gaming ecosystem.
 <p align="center">
  <a href="https://github.com/TommyWabg/Switch2Connect/releases/latest/download/Switch2Connect_v3.5.exe"><img width="200" alt="icon" src="https://github.com/TommyWabg/Switch2Connect/blob/main/resources/images/icon.png" />
@@ -20,6 +23,12 @@
     <img width="200" src="https://storage.ko-fi.com/cdn/brandasset/v2/support_me_on_kofi_beige.png?_gl=1*1ndc5yc*_gcl_au*MTAzOTY3NTA1Ni4xNzgyODE2Nzkx*_ga*MTQ5NTE2MDk5MC4xNzgyODE2Nzky*_ga_M13FZ7VQ2C*czE3ODQzMDg3NDckbzQ0JGcxJHQxNzg0MzA5NTQxJGo1OSRsMCRoMA.." alt="ko-fi">
   </a>
 </p>
+
+## Pro Controller 2 desktop controls (Modern UI fork)
+
+Select **Pro 2 GL Desktop** in the profile selector to use ViGEmBus with Xbox 360 output. If you already have a configuration from an earlier version, open **Profiles → Import**, import [Pro2-GL-Desktop.yaml](resources/profiles/Pro2-GL-Desktop.yaml), and choose to keep your existing profiles.
+
+Hold **GL** for desktop controls and release it to resume the game. The left stick moves the pointer, the right stick scrolls, ZL clicks or drags, ZR right-clicks, and pressing the right stick middle-clicks. A/B send Enter/Escape, X/Y copy/paste, and L/R go back/forward. The D-pad sends arrow keys, + switches windows, and − opens the on-screen keyboard. The capture button sends F12 in the game layer and Print Screen while GL is held. Hold **GR** to aim with right-stick gyro output.
 
 ## Choose a Version And Get Started
 
@@ -82,6 +91,8 @@ If WinUHid is not installed or the installation is incomplete:
 ##
 
 ## Feature Descriptions
+
+* **Preserve Switch pairing:** Turn this on under **Settings → Hardware** before connecting a controller already paired with your Switch 2. Hold **SYNC** for each temporary PC connection over system Bluetooth or the ESP32-S3 bridge. After disconnecting from the PC, press a controller button to reconnect to the console. If a previous PC pairing already replaced the console registration, register the controller with the console once first. This option defaults to off.
 
 * **Windows 10 Native Compatibility:** Supports Windows 10 22H2 and Windows 11. Windows 11 supports Bluetooth LE polling rates up to 70Hz, while Windows 10 is limited to 20Hz by the operating system’s BLE driver implementation.
 * **Low Latency Bluetooth Mode:** Configures Windows Bluetooth LE connections with the ThroughputOptimized mode to reduce the connection interval and controller input latency.
@@ -279,3 +290,15 @@ Happy gaming, and thank you for your generous support!
 * **[JibbSmart/JoyShockLibrary](https://github.com/JibbSmart/JoyShockLibrary):** Reference for Switch 1 Joy-Cons gyro direction.
 * **[RyanCopley/NSO-GameCube-Controller-Pairing-App](https://github.com/RyanCopley/NSO-GameCube-Controller-Pairing-App):** Reference for all NSO GameCube Controller related features. Also a reference for BLE throughput optimized mode.
 * **[DarkEslariate/m12-pro-support](https://github.com/DarkEslariate/Switch2Connect/tree/m12-pro-support):** Mobapad M12 Pro Joy-Con support.
+
+## Running and building the modern fork
+
+Launch the Qt interface with `RUN ME.bat` or `python src/gui.py`. Existing configurations and shortcuts that selected the classic interface now open Qt.
+
+Controller discovery, input processing and emulation retain their upstream module paths. When merging upstream interface changes, carry mapping and device behaviour into `src/app_core` and expose it through `src/ui_modern`. The launcher also dispatches the packaged DualSense server child.
+
+The modern interface supports English and Simplified Chinese. It follows the Windows display language by default. Choose **Settings → Interface → Language** to override it, then restart the app.
+
+现代界面支持简体中文。在 **设置 → 界面 → 语言** 中可选择跟随系统、English 或简体中文，重启应用后生效。
+
+To build the Windows executable, install `requirements.txt` in a Python 3.11 environment and run `package.bat`. Use `package_with_log.bat` for a console build with system Bluetooth diagnostics. The build uses the official v3.5 release for driver installers, firmware and package defaults. For an offline build, set `SWITCH2CONNECT_UPSTREAM_EXE` to a local copy of the official `Switch2Connect_v3.5.exe`.

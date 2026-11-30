@@ -18,10 +18,16 @@ hidapi==0.14.0.post4
 pyusb==1.3.1
 libusb-package==1.0.26.3
 numpy==1.26.4
-pystray==0.19.5
-Pillow==12.1.1
-pywebview==5.4
 pyinstaller==6.20.0
+
+# Modern interface (Fluent requires the PySide6 metapackage; frozen builds exclude unused modules).
+PySide6-Essentials==6.11.2
+PySide6==6.11.2
+PySide6-Addons==6.11.2
+shiboken6==6.11.2
+PySide6-Fluent-Widgets==1.11.3
+PySideSix-Frameless-Window==0.8.2
+darkdetect==0.8.0
 
 # External C/C++ Driver & Sub-library Repositories (For reference / self-compilation)
 # WinUHid Driver: https://github.com/lurebat/WinUHid

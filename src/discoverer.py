@@ -22,6 +22,7 @@
 import threading
 from bleak import BleakScanner, BleakClient, BleakGATTCharacteristic
 import power_saving
+from wireless_pairing import WirelessConnection, classify_advertisement
 from bleak.backends.device import BLEDevice
 from bleak.backends.scanner import AdvertisementData
 from bleak.exc import BleakError
@@ -818,6 +819,12 @@ async def run_discovery(quit_event, startup_bridge_context=None):
                                 mac = (event.get("mac") or "").upper()
                                 if not mac:
                                     return
+                                if CONFIG.preserve_switch_pairing:
+                                    # Require a fresh advertisement before retrying a temporary link.
+                                    bridge_connecting_macs.discard(mac)
+                                    bridge_pending_pair.discard(mac)
+                                    bridge_retry_counts.pop(mac, None)
+                                    return
                                 retries = bridge_retry_counts.get(mac, 0)
                                 bridge_retry_counts[mac] = retries + 1
                                 # y700: fast reconnect window — retry up to 10 times then give up.
@@ -830,6 +837,9 @@ async def run_discovery(quit_event, startup_bridge_context=None):
                                     async def _retry(m=mac, t=addr_type):
                                         await asyncio.sleep(0.8)
                                         bridge_connecting_macs.discard(m)
+                                        if CONFIG.preserve_switch_pairing:
+                                            bridge_pending_pair.discard(m)
+                                            return
                                         cmd_str = f"conn {t} {m}"
                                         await asyncio.to_thread(
                                             shared_client.send_fire_and_forget, cmd_str
@@ -891,6 +901,10 @@ async def run_discovery(quit_event, startup_bridge_context=None):
                                     return
 
                                 if is_directed:
+                                    bridge_pending_pair.discard(mac)
+                                    # Firmware reports no destination for directed advertisements.
+                                    if CONFIG.preserve_switch_pairing:
+                                        return
                                     # Directed advertising is addressed to THIS bridge
                                     # specifically: a controller that was connected to us and
                                     # is trying to reconnect fast. The earlier filter already
@@ -942,13 +956,13 @@ async def run_discovery(quit_event, startup_bridge_context=None):
                                 if vendor_id != NINTENDO_VENDOR_ID or product_id not in CONTROLER_NAMES:
                                     return
 
-                                # Bytes 10..16 carry the MAC of the host this controller is
-                                # currently bonded to (0 = pairing mode / not bonded). This is
-                                # exactly how the WinRT path decides pair-vs-reconnect.
-                                reconnect_mac = (
-                                    decodeu(nintendo_manufacturer_data[10:16])
-                                    if len(nintendo_manufacturer_data) >= 16 else 0
+                                connection = classify_advertisement(
+                                    nintendo_manufacturer_data, esp32_mac_value,
+                                    preserve=CONFIG.preserve_switch_pairing, allow_unknown_host=True,
                                 )
+                                bridge_pending_pair.discard(mac)
+                                if connection is WirelessConnection.IGNORE:
+                                    return
 
                                 # Ghost connection: controller advertising while we think it's connected.
                                 if mac in connected_mac_addresses:
@@ -971,33 +985,10 @@ async def run_discovery(quit_event, startup_bridge_context=None):
                                         asyncio.run_coroutine_threadsafe(cleanup_ghost(), DISCOVERER_LOOP)
                                     return
 
-                                # Decide pair vs reconnect vs ignore based on which host
-                                # the controller is bonded to (mirrors the WinRT path).
-                                if reconnect_mac == 0:
-                                    # Pairing mode (SYNC held / not bonded): connect AND run the
-                                    # Switch 2 pair() handshake so it bonds to THIS bridge.
-                                    logger.info(
-                                        "Found pairing device %s %s via bridge (will pair to bridge)",
-                                        CONTROLER_NAMES[product_id], mac,
-                                    )
+                                if connection is WirelessConnection.PAIR:
                                     bridge_pending_pair.add(mac)
-                                elif esp32_mac_value is not None and reconnect_mac == esp32_mac_value:
-                                    # Already bonded to this bridge — straight reconnect.
-                                    logger.info("Reconnecting to %s via bridge", mac)
-                                    bridge_pending_pair.discard(mac)
-                                elif esp32_mac_value is not None:
-                                    # Bonded to a DIFFERENT host (e.g. the PC). The controller
-                                    # would accept then drop our connection (disc 574). Don't
-                                    # fight it — the user must hold SYNC to re-bond to the bridge.
-                                    logger.info(
-                                        "Controller %s is paired to another host (reconnect_mac=%012X, bridge=%012X); "
-                                        "hold SYNC on the controller to pair it to the bridge.",
-                                        mac, reconnect_mac, esp32_mac_value,
-                                    )
-                                    return
-                                else:
-                                    # Bridge MAC unknown (older firmware): fall back to old behaviour.
-                                    logger.info("Reconnecting to %s via bridge", mac)
+                                logger.info("Bridge connection to %s %s: %s",
+                                            CONTROLER_NAMES[product_id], mac, connection.name)
 
                                 bridge_connecting_macs.add(mac)
                                 # y700 approach: Python drives the connection explicitly so we can
@@ -1068,6 +1059,9 @@ async def run_discovery(quit_event, startup_bridge_context=None):
                     missed_status_count = 0
 
                     async def add_esp32_channel(channel: int, mac: str = None):
+                        register_host = mac is not None and mac.upper() in bridge_pending_pair
+                        if register_host:
+                            bridge_pending_pair.discard(mac.upper())
                         controller = ESP32S3Controller(bridge.serial_port.port, channel=channel, shared_client=shared_client)
                         # The real BLE MAC is known up-front from the firmware's "connected"
                         # event. Assign it as the controller's address BEFORE initialize()
@@ -1112,12 +1106,11 @@ async def run_discovery(quit_event, startup_bridge_context=None):
                         # application-level pair() handshake using the BRIDGE's MAC so the
                         # controller bonds to the bridge and will reconnect to it on a
                         # button press (mirrors the WinRT path's controller.pair()).
-                        if mac and mac.upper() in bridge_pending_pair:
-                            bridge_pending_pair.discard(mac.upper())
+                        if register_host:
                             if esp32_mac_value is not None:
                                 try:
-                                    await controller.pair(host_mac_value=esp32_mac_value)
-                                    logger.info("Paired %s to bridge (%s)", mac.upper(), esp32_mac_str)
+                                    if await controller.pair(host_mac_value=esp32_mac_value):
+                                        logger.info("Paired %s to bridge (%s)", mac.upper(), esp32_mac_str)
                                 except Exception:
                                     logger.exception("Failed to pair %s to bridge", mac.upper())
                             else:
@@ -1286,6 +1279,7 @@ async def run_discovery(quit_event, startup_bridge_context=None):
                                 bridge_connecting_macs.discard(m)
                                 bridge_connecting_since.pop(m, None)
                                 bridge_retry_counts.pop(m, None)
+                                bridge_pending_pair.discard(m)
                                 stuck_cleared = True
                         for m in list(bridge_connecting_since):
                             if m not in bridge_connecting_macs:
@@ -1572,8 +1566,9 @@ async def run_discovery(quit_event, startup_bridge_context=None):
 
         _connecting_macs: set[str] = set()
 
-        async def add_controller(device: BLEDevice, paired: bool, advertised_product_id=None):
+        async def add_controller(device: BLEDevice, connection: WirelessConnection, advertised_product_id=None):
             nonlocal pending_connections_count
+            paired = connection is WirelessConnection.RECONNECT
             controller = None
             peers_at_start = set(connected_mac_addresses)
             stage = "task_created"
@@ -1614,7 +1609,7 @@ async def run_discovery(quit_event, startup_bridge_context=None):
                 sysbt_stage(device.address, "initialize_succeeded", advertised_product_id,
                             product_id=getattr(getattr(controller, "controller_info", None), "product_id", None))
 
-                if not paired:
+                if connection is WirelessConnection.PAIR:
                     # Pairing changes shared Windows bonding/radio state and
                     # therefore remains serialized.
                     stage = "pair_started"
@@ -1623,9 +1618,10 @@ async def run_discovery(quit_event, startup_bridge_context=None):
                         # Use the same WinRT-default radio identity that accepted this
                         # advertisement. Controller.pair() must not independently pick
                         # PyBluez's first radio on a multi-adapter machine.
-                        await controller.pair(host_mac_value=host_mac_value)
-                    sysbt_stage(device.address, "pair_completed", advertised_product_id)
-                    logger.info(f"Paired successfully to {device.address}")
+                        registered = await controller.pair(host_mac_value=host_mac_value)
+                    if registered:
+                        sysbt_stage(device.address, "pair_completed", advertised_product_id)
+                        logger.info(f"Paired successfully to {device.address}")
                 # BLE connection confirmed -- promote to connected so scanner won't retry
                 _connecting_macs.discard(device.address)
                 connected_mac_addresses.append(device.address)
@@ -1736,7 +1732,6 @@ async def run_discovery(quit_event, startup_bridge_context=None):
                     return
                 vendor_id = decodeu(nintendo_manufacturer_data[3:5])
                 product_id = decodeu(nintendo_manufacturer_data[5:7])
-                reconnect_mac = decodeu(nintendo_manufacturer_data[10:16])
                 if vendor_id == NINTENDO_VENDOR_ID and product_id in CONTROLER_NAMES:
                     side = sysbt_side(product_id)
                     sysbt_diag_seen[side] = time.monotonic()
@@ -1760,31 +1755,26 @@ async def run_discovery(quit_event, startup_bridge_context=None):
                             rate_key=(device.address, "connecting"), rate_seconds=5.0)
                         return
                     logger.debug(f"Manufacturer data: {to_hex(nintendo_manufacturer_data)}")
-                    if reconnect_mac == 0:
-                        sysbt_side_decisions[side] = "pairing"
-                        _sysbt_diag("device=%s side=%s decision=connect_pairing reconnect=zero",
-                                    _sysbt_device_id(device.address), side)
-                        logger.info(f"Found pairing device {CONTROLER_NAMES[product_id]} {device.address}")
-                        _connecting_macs.add(device.address)
-                        async with GLOBAL_LOCK:
-                            pending_connections_count += 1
-                        asyncio.create_task(add_controller(device, False, product_id))
-                    elif reconnect_mac == host_mac_value:
-                        sysbt_side_decisions[side] = "reconnecting"
-                        _sysbt_diag("device=%s side=%s decision=connect_paired reconnect=local",
-                                    _sysbt_device_id(device.address), side)
-                        logger.info(f"Found already paired device {CONTROLER_NAMES[product_id]} {device.address}")
-                        _connecting_macs.add(device.address)
-                        async with GLOBAL_LOCK:
-                            pending_connections_count += 1
-                        asyncio.create_task(add_controller(device, True, product_id))
-                    else:
+                    connection = classify_advertisement(
+                        nintendo_manufacturer_data, host_mac_value, preserve=CONFIG.preserve_switch_pairing)
+                    if connection is WirelessConnection.IGNORE:
                         sysbt_side_decisions[side] = "blocked_other_host"
                         _sysbt_diag(
                             "device=%s side=%s decision=ignored_paired_to_different_host "
                             "classification=PAIRED_TO_DIFFERENT_HOST reconnect=other local_match=false",
                             _sysbt_device_id(device.address), side,
                             rate_key=(device.address, "other_host"), rate_seconds=5.0)
+                        return
+                    decision = connection.name.lower()
+                    sysbt_side_decisions[side] = decision
+                    _sysbt_diag("device=%s side=%s decision=connect_%s",
+                                _sysbt_device_id(device.address), side, decision)
+                    logger.info("System Bluetooth connection to %s %s: %s",
+                                CONTROLER_NAMES[product_id], device.address, decision)
+                    _connecting_macs.add(device.address)
+                    async with GLOBAL_LOCK:
+                        pending_connections_count += 1
+                    asyncio.create_task(add_controller(device, connection, product_id))
 
         def full_capacity_reached():
             controllers = [c for vc in VIRTUAL_CONTROLLERS

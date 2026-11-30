@@ -1,54 +1,106 @@
 # -*- mode: python ; coding: utf-8 -*-
 import os
-from PyInstaller.utils.hooks import collect_all
+import hashlib
+from pathlib import Path
+from PyInstaller.archive.readers import CArchiveReader
+import sys
+import pkgutil
+import PySide6
+import yaml
+sys.path.insert(0, os.path.join(SPECPATH, "src"))
+from app_version import APP_VERSION
+from PyInstaller.utils.hooks import collect_all, collect_submodules, collect_data_files
 
-datas = [('resources', 'resources'), ('config.yaml', 'resources'), ('drivers/esp32s3', 'drivers/esp32s3'), ('drivers/tools', 'drivers/tools')]
+root = Path(SPECPATH)
+diagnostic = os.environ.get("SWITCH2CONNECT_DIAGNOSTIC_BUILD") == "1"
+release = Path(os.environ.get("SWITCH2CONNECT_UPSTREAM_EXE") or
+               root / "build/upstream-v3.5/Switch2Connect_v3.5.exe")
+with release.open("rb") as stream:
+    digest = hashlib.file_digest(stream, "sha256").hexdigest()
+if digest != "ae8c15f7359f20ee4ab468491a4691f01ae598cd700ac069b7b6e1e758cc9ee2":
+    raise ValueError("The upstream executable must be the official Switch2Connect_v3.5.exe")
+
+# Upstream publishes the current firmware manifest, driver installer and reset
+# config in its release. Its source tree contains an older firmware manifest.
+archive = CArchiveReader(str(release))
+payload = Path(workpath) / "release-assets"
+datas = [(str(p), str(p.parent.relative_to(root))) for p in (root / "src").rglob("*.py")]
 binaries = []
-if os.path.exists('drivers/dualsense_haptic_native.dll'):
-    binaries.append(('drivers/dualsense_haptic_native.dll', 'drivers'))
-hiddenimports = [
-    'driver_install_helper',
-    'usbip_server',
-    'usbip_dualsense_server',
-    'dualsense_descriptors',
-    'dualsense_structs',
-    'dualsense_haptic',
-    'audio_endpoint_guard',
-    'esp32s3_bridge',
-    'comtypes',
-    'comtypes.client',
-    'comtypes.automation',
-    'win32com',
-    'win32com.client',
-    'kofi_webview',
-    'webview',
-    'clr',
-    'proxy_tools',
-    'bottle',
-]
-tmp_ret = collect_all('vgamepad')
-datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
-tmp_ret = collect_all('imufusion')
-datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
-tmp_ret = collect_all('comtypes')
-datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
-tmp_ret = collect_all('webview')
-datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
+resources = {p.relative_to(root): p for p in (root / "resources").rglob("*") if p.is_file()}
+for name in archive.toc:
+    rel = Path(name)
+    if rel.parts[0] not in {"resources", "drivers", "firmware_bin"}:
+        continue
+    if rel.parts[0] == "resources" and rel in resources:
+        continue
+    local = root / rel
+    if not local.is_file() or "firmware" in rel.parts or rel.parts[0] == "firmware_bin":
+        local = payload / rel
+        local.parent.mkdir(parents=True, exist_ok=True)
+        local.write_bytes(archive.extract(name))
+    if rel == Path("resources/config.yaml"):
+        # Extend the official clean seed without reading a user's working config.
+        seed = yaml.safe_load(local.read_bytes())
+        preset = yaml.safe_load((root / "resources/profiles/Pro2-GL-Desktop.yaml").read_bytes())
+        seed["profiles"].update(preset["profiles"])
+        local = payload / rel
+        local.write_text(yaml.safe_dump(seed, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    resources[rel] = local
 
+native = {"WinUHid.dll", "WinUHidDevs.dll", "dualsense_haptic_native.dll"}
+for rel, path in resources.items():
+    collection = binaries if rel.name in native else datas
+    collection.append((str(path), str(rel.parent)))
+
+hiddenimports = [
+    "driver_install_helper", "usb_hid_controller", "usbip_server", "usbip_dualsense_server",
+    "dualsense_descriptors", "dualsense_structs", "dualsense_haptic", "audio_endpoint_guard",
+    "usb.core", "usb.util", "win32com.client", "comtypes.client", "comtypes.automation",
+    "cemuhook_udp", "hidhide", "keyboard_output", "raw_input_mouse", "usb_serial_bridge",
+]
+for package in ("vgamepad", "imufusion", "bleak", "winrt", "bluetooth", "hid", "libusb_package", "comtypes"):
+    extra_data, extra_binaries, extra_imports = collect_all(package)
+    datas.extend(extra_data)
+    binaries.extend(extra_binaries)
+    hiddenimports.extend(extra_imports)
+
+# Dynamic page factories and core services are invisible to analysis.
+hiddenimports += collect_submodules('ui_modern') + collect_submodules('app_core')
+hiddenimports += collect_submodules('qfluentwidgets') + collect_submodules('qframelesswindow')
+datas += collect_data_files('qfluentwidgets') + collect_data_files('qframelesswindow')
+# PySide6 hooks collect plugins for modules actually used; never collect_all('PySide6').
+qt_excludes = ['PySide6.' + name for name in (
+    'QtWebEngineCore', 'QtWebEngineWidgets', 'QtWebEngineQuick', 'QtWebChannel',
+    'Qt3DCore', 'Qt3DRender', 'Qt3DInput', 'Qt3DLogic', 'Qt3DAnimation', 'Qt3DExtras',
+    'QtMultimedia', 'QtMultimediaWidgets', 'QtQuick', 'QtQuickWidgets', 'QtQuickControls2',
+    'QtQuick3D', 'QtQuickTest', 'QtQml', 'QtQmlModels', 'QtQmlWorkerScript',
+    'QtCharts', 'QtDataVisualization', 'QtGraphs', 'QtGraphsWidgets', 'QtPdf', 'QtPdfWidgets',
+    'QtSql', 'QtTest', 'QtBluetooth', 'QtPositioning', 'QtLocation', 'QtRemoteObjects',
+    'QtSensors', 'QtSerialBus', 'QtSerialPort', 'QtScxml', 'QtSpatialAudio',
+    'QtTextToSpeech', 'QtVirtualKeyboard', 'QtHttpServer', 'QtNetworkAuth',
+    'QtDesigner', 'QtHelp', 'QtUiTools')]
+# Also cover future modules in these unused families, without importing them.
+unused_qt_prefixes = ('QtWebEngine', 'Qt3D', 'QtMultimedia', 'QtQuick', 'QtQml', 'QtPdf')
+qt_excludes += ['PySide6.' + module.name for module in pkgutil.iter_modules(PySide6.__path__)
+                if module.name.startswith(unused_qt_prefixes)]
+qt_excludes += ['PyQt5', 'PyQt6', 'PySide2']
 
 a = Analysis(
     ['src/gui.py'],
-    pathex=['.'],
+    pathex=['.', 'src'],
     binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,
     hookspath=[],
     hooksconfig={},
-    runtime_hooks=[],
-    excludes=[],
+    runtime_hooks=[str(root / "tools/enable_system_bt_diagnostics.py")] if diagnostic else [],
+    excludes=qt_excludes,
     noarchive=False,
     optimize=0,
 )
+# Qt for Windows imports the system ICU API. An unrelated ICU build on PATH
+# can have the same filename and versioned exports that Qt cannot load.
+a.binaries = [entry for entry in a.binaries if Path(entry[0]).name.lower() not in {"icuuc.dll", "icuin.dll"}]
 pyz = PYZ(a.pure)
 
 exe = EXE(
@@ -57,14 +109,14 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name='gui',
+    name=f"Switch2Connect_{APP_VERSION}" + ("_log" if diagnostic else ""),
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
-    upx=True,
+    upx=False,
     upx_exclude=[],
     runtime_tmpdir=None,
-    console=False,
+    console=diagnostic,
     disable_windowed_traceback=False,
     argv_emulation=False,
     target_arch=None,
