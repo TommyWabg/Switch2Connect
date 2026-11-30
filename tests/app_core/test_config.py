@@ -15,7 +15,7 @@ def test_pro2_desktop_source_seed_matches_importable_profile():
     assert seed["profiles"]["Pro 2 GL Desktop"] == preset["profiles"]["Pro 2 GL Desktop"]
 
 
-def test_legacy_interface_preference_is_ignored(core_tmp_path):
+def test_legacy_config_preserves_pairing_setting(core_tmp_path):
     tmp_path = core_tmp_path
     initial = {"ui_mode": "classic"}
     # JSON is valid YAML and needs no application imports in this test process.
@@ -35,17 +35,19 @@ threading.Thread = tracked_thread
 import config
 from app_core.helpers import MACHINE_LOCAL_CONFIG_KEYS
 assert 'ui_mode' in MACHINE_LOCAL_CONFIG_KEYS
+assert 'preserve_switch_pairing' in MACHINE_LOCAL_CONFIG_KEYS
+assert config.CONFIG.preserve_switch_pairing is False
 assert config.CONFIG.config_file_path == {str(tmp_path / 'config.yaml')!r}
 assert not hasattr(config.CONFIG, "ui_mode")
-for minimized in (True, False):
-    config.CONFIG.start_minimized = minimized
+for preserve in (True, False):
+    config.CONFIG.preserve_switch_pairing = preserve
     config.CONFIG.save_config()
     for thread in threads:
         thread.join(5)
         assert not thread.is_alive()
     reloaded = config.Config('this_argument_is_ignored.yaml')
     assert reloaded.config_file_path == {str(tmp_path / 'config.yaml')!r}
-    assert reloaded.start_minimized is minimized
+    assert reloaded.preserve_switch_pairing is preserve
 """
     result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=20)
     assert result.returncode == 0, result.stdout + result.stderr

@@ -702,6 +702,7 @@ class Config:
             logger.error(f"Error loading config file: {e}")
 
         self.combine_joycons = config.get("combine_joycons", True)
+        self.preserve_switch_pairing = bool(config.get("preserve_switch_pairing", False))
         self.system_bt_merged_pair_coordinator = config.get(
             "system_bt_merged_pair_coordinator", True)
         self.system_bt_merged_pair_throughput_request = config.get(
@@ -1930,6 +1931,7 @@ class Config:
         # Snapshot config values in the calling thread
         data = {
             'driver_installed': self.driver_installed,
+            'preserve_switch_pairing': self.preserve_switch_pairing,
             'esp32_serial_port_mode': self.esp32_serial_port_mode,
             'esp32_serial_port': self.esp32_serial_port,
             'esp32_serial_device_id': self.esp32_serial_device_id,

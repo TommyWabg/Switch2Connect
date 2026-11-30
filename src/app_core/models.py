@@ -443,6 +443,7 @@ class AppSettingsView:
     start_minimized: bool
     power_saving_mode: str
     change_profile_mode: str = "Manual"
+    preserve_switch_pairing: bool = False
 
 
 @dataclass(frozen=True, slots=True)

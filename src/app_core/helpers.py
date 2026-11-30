@@ -297,6 +297,7 @@ MACHINE_LOCAL_CONFIG_KEYS = frozenset({
     "controller_fast_cache",
     "controller_fast_cache_entries",
     "winrt_cached_services",
+    "preserve_switch_pairing",
     "power_saving_mode",
     "power_saving_auto_warning_suppressed",
     "power_saving_full_warning_suppressed",

@@ -4347,6 +4347,10 @@ class Controller:
             logger.warning(f"Invalid in-app joystick calibration for {self.device.address}: {e}")
 
     async def pair(self, host_mac_value=None):
+        """Return True if the Nintendo host registration was sent."""
+        # A queued connection can outlive a settings change.
+        if CONFIG.preserve_switch_pairing:
+            return False
         # host_mac_value lets callers pair the controller to a host other than the
         # local PC Bluetooth adapter -- the ESP32-S3 bridge passes its own BLE MAC so
         # the controller bonds to the bridge and reconnects to it on a button press.
@@ -4359,7 +4363,12 @@ class Controller:
         await self.write_command(COMMAND_PAIR, SUBCOMMAND_PAIR_LTK1, ltk1)
         ltk2 = bytes([0x00, 0x40, 0xb0, 0x8a, 0x5f, 0xcd, 0x1f, 0x9b, 0x41, 0x12, 0x5c, 0xac, 0xc6, 0x3f, 0x38, 0xa0, 0x73])
         await self.write_command(COMMAND_PAIR, SUBCOMMAND_PAIR_LTK2, ltk2)
+        # FINISH commits the new host. The user may have enabled protection
+        # while awaiting one of the preceding GATT writes.
+        if CONFIG.preserve_switch_pairing:
+            return False
         await self.write_command(COMMAND_PAIR, SUBCOMMAND_PAIR_FINISH, b'\0')
+        return True
 
     async def enable_input_notify_callback(self):
         # Immutable for a connected controller; avoid repeated attribute walks on

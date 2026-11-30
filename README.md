@@ -92,6 +92,8 @@ If WinUHid is not installed or the installation is incomplete:
 
 ## Feature Descriptions
 
+* **Preserve Switch pairing:** Turn this on under **Settings → Hardware** before connecting a controller already paired with your Switch 2. Hold **SYNC** for each temporary PC connection over system Bluetooth or the ESP32-S3 bridge. After disconnecting from the PC, press a controller button to reconnect to the console. If a previous PC pairing already replaced the console registration, register the controller with the console once first. This option defaults to off.
+
 * **Windows 10 Native Compatibility:** Supports Windows 10 22H2 and Windows 11. Windows 11 supports Bluetooth LE polling rates up to 70Hz, while Windows 10 is limited to 20Hz by the operating system’s BLE driver implementation.
 * **Low Latency Bluetooth Mode:** Configures Windows Bluetooth LE connections with the ThroughputOptimized mode to reduce the connection interval and controller input latency.
 * **ESP32-S3 N16R8 Low-Latency Connection:** Supports the ESP32-S3 N16R8 development board as a BLE bridge with polling rates up to 133Hz. The application provides firmware installation and repair, controller pairing through the SYNC button, and reconnection for controllers bonded to the bridge.

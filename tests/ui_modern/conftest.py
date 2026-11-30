@@ -57,7 +57,7 @@ class FakeService:
                 elif method == "set_auto_disconnect_time":
                     self.core.settings_state = replace(self.core.settings_state, auto_disconnect=AutoDisconnectView(self.core.settings_state.auto_disconnect.mode, *args))
                 else:
-                    key = {"set_run_at_startup": "run_at_startup", "set_start_minimized": "start_minimized", "set_power_saving_mode": "power_saving_mode"}.get(method)
+                    key = {"set_preserve_switch_pairing": "preserve_switch_pairing", "set_run_at_startup": "run_at_startup", "set_start_minimized": "start_minimized", "set_power_saving_mode": "power_saving_mode"}.get(method)
                     if key:
                         self.core.settings_state = replace(self.core.settings_state, app=replace(self.core.settings_state.app, **{key: args[0]}))
                 result = SettingResult(True, ui_priority_policy="above_normal" if method == "set_power_saving_mode" else None)

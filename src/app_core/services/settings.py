@@ -253,7 +253,8 @@ class SettingsService:
             AutoDisconnectView(g("auto_disconnect_mode", "OFF"), g("auto_disconnect_days", 0),
                 g("auto_disconnect_hours", 0), g("auto_disconnect_minutes", 0)),
             AppSettingsView(g("open_when_startup", False), g("start_minimized", False),
-                g("power_saving_mode", "Off"), g("change_profile_mode", "Manual")),
+                g("power_saving_mode", "Off"), g("change_profile_mode", "Manual"),
+                preserve_switch_pairing=g("preserve_switch_pairing", False)),
             tuple(self._activation_view(key) for key in (
                 *(k for k, _, _ in INPUTS),
                 *(stick + "_" + direction for stick in ("l_joystick", "r_joystick")
@@ -582,6 +583,10 @@ class SettingsService:
     def set_run_at_startup(self, enabled):
         settings_writes.update_startup_setting(self._config, bool(enabled), self._modules("utils").set_startup)
         return self._changed("open_when_startup", "app", save=False)
+    @on_core
+    def set_preserve_switch_pairing(self, enabled):
+        settings_writes.set_preserve_switch_pairing(self._config, enabled)
+        return self._changed("preserve_switch_pairing", "app", save=False)
     @on_core
     def set_start_minimized(self, enabled):
         settings_writes.update_minimized_setting(self._config, bool(enabled))

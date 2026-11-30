@@ -156,6 +156,7 @@ open_when_startup: false
 power_saving_auto_warning_suppressed: false
 power_saving_full_warning_suppressed: false
 power_saving_mode: Off
+preserve_switch_pairing: false
 profile_defaults:
   adaptive_triggers_enabled: true
   audio_haptics_enabled: true

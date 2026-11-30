@@ -346,6 +346,8 @@ def test_app_time_batch_close_and_power_wake(rig):
     e = rig
     e.s.begin_batch(); e.s.begin_batch()
     e.s.set_start_minimized(True); e.s.set_run_at_startup(True)
+    e.s.set_preserve_switch_pairing(True)
+    assert e.s.state().app.preserve_switch_pairing and e.c.preserve_switch_pairing
     assert e.c.disk_saves == 0
     e.s.end_batch(); assert e.c._save_suppressed
     e.s.end_batch(); assert e.c.disk_saves == 1 and not e.c._save_suppressed

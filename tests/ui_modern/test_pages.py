@@ -183,6 +183,8 @@ def test_settings_driver_controls_and_app(setup_page, pump):
         assert called(core, 'drivers.' + method)
     assert called(core, 'settings.set_run_at_startup', (True,)) and called(core, 'settings.set_start_minimized', (True,))
     assert called(core, 'settings.set_power_saving_mode', ('Auto',))
+    page.preserve_pairing.setChecked(True); pump()
+    assert called(core, 'settings.set_preserve_switch_pairing', (True,))
     page.apply_driver(replace(core.driver_state, usbip_restart_pending=True, keyboard_available=False, mouse_available=False, busy=True))
     assert not page.restart_notice.isHidden() and page.keyboard_row.isHidden()
     assert not page.manual_scan.isEnabled()

@@ -64,6 +64,11 @@ def update_startup_setting(config, val, set_startup):
     set_startup(val)
     config.save_config()
 
+def set_preserve_switch_pairing(config, enabled):
+    config.preserve_switch_pairing = bool(enabled)
+    config.save_config()
+
+
 def update_minimized_setting(config, val):
     config.start_minimized = val
     config.save_config()
