@@ -7,7 +7,7 @@ from .i18n import tr
 from PySide6.QtCore import QObject, Signal, Slot, Qt, QThread, QTimer
 from PySide6.QtWidgets import QApplication, QFileDialog
 from .widgets.controls import ComboBox
-from qfluentwidgets import MessageBox, MessageBoxBase, LineEdit, CheckBox, BodyLabel, ProgressBar
+from qfluentwidgets import MessageBox, MessageBoxBase, LineEdit, CheckBox, BodyLabel, SubtitleLabel, ProgressBar
 from app_core import events
 
 
@@ -104,8 +104,9 @@ class _ProgressDialog(MessageBoxBase):
         super().__init__(parent)
         self.can_close = False
         self.cancel_event = threading.Event()
-        self.viewLayout.addWidget(BodyLabel(title, self))
+        self.viewLayout.addWidget(SubtitleLabel(title, self))
         self.label = BodyLabel(message, self)
+        self.label.setWordWrap(True)
         self.viewLayout.addWidget(self.label)
         self.bar = ProgressBar(self)
         self.viewLayout.addWidget(self.bar)
@@ -227,8 +228,10 @@ class QtUiPort(QObject):
             return
         if r.name in ("ask_string", "ask_choice", "ask_yes_no_opt_out"):
             dialog = MessageBoxBase(self.window)
-            dialog.viewLayout.addWidget(BodyLabel(title, dialog))
-            dialog.viewLayout.addWidget(BodyLabel(message, dialog))
+            dialog.viewLayout.addWidget(SubtitleLabel(title, dialog))
+            body = BodyLabel(message, dialog)
+            body.setWordWrap(True)
+            dialog.viewLayout.addWidget(body)
             if r.name == "ask_string":
                 field = LineEdit(dialog); field.setText(r.kwargs.get("initial", ""))
                 result = lambda accepted: field.text() if accepted else None
@@ -249,7 +252,11 @@ class QtUiPort(QObject):
             if r.name == "show_message":
                 dialog.cancelButton.hide()
         if r.kwargs.get("danger"):
-            dialog.yesButton.setStyleSheet("background-color: #c42b1c; color: white;")
+            dialog.yesButton.setStyleSheet(
+                "QPushButton { background-color: #c42b1c; color: white; border: 1px solid #b12719; border-radius: 5px; }"
+                "QPushButton:hover { background-color: #b12719; }"
+                "QPushButton:pressed { background-color: #9e2216; color: rgba(255, 255, 255, 0.85); }"
+            )
         dialog.yesButton.setText(tr(r.kwargs.get("yes", "Yes" if r.name == "ask_yes_no" else "OK")))
         dialog.cancelButton.setText(tr(r.kwargs.get("no", "Cancel")))
         r.dialog = dialog

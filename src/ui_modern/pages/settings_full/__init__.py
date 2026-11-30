@@ -3,7 +3,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QWidget, QHBoxLayout
 from ...widgets.controls import ComboBox
 from qfluentwidgets import (PushButton, HyperlinkButton, SwitchButton, BodyLabel,
-                            FluentIcon)
+                            FluentIcon, isDarkTheme, qconfig)
 from app_version import APP_VERSION
 from app_core import events
 from app_core.models import WIN32_BACKEND, WINUHID_BACKEND
@@ -30,9 +30,11 @@ class SettingsPage(ServicePage):
             button.clicked.connect(lambda checked=False, n=name: self.driver_action(n))
         self.restart_notice = drivers.row('Restart required', BodyLabel(tr('Restart Windows before reinstalling USBIP.'), drivers))
         self.keyboard, self.keyboard_row = self.output_selector(
-            drivers, 'Keyboard output backend', 'keyboard_backend', core.drivers.set_keyboard_output)
+            drivers, 'Keyboard output backend', 'keyboard_backend', core.drivers.set_keyboard_output,
+            'WinUHid emulates a hardware HID device for games that block standard Windows input.')
         self.mouse, self.mouse_row = self.output_selector(
-            drivers, 'Mouse output backend', 'mouse_backend', core.drivers.set_mouse_output)
+            drivers, 'Mouse output backend', 'mouse_backend', core.drivers.set_mouse_output,
+            'WinUHid emulates a hardware HID device for games that block standard Windows input.')
         hardware = SettingsGroup('Hardware', self.content); self.box.addWidget(hardware)
         self.firmware = PushButton(tr('Manage firmware…'), hardware)
         self.esp_row = hardware.row('ESP32-S3 bridge', self.firmware, 'Checking…')
@@ -58,23 +60,30 @@ class SettingsPage(ServicePage):
         self.manual_scan.clicked.connect(lambda: apply_change(self, core.drivers.manual_wired_scan))
         self.hidhide.checkedChanged.connect(lambda _: apply_toggle(self, core.drivers.toggle_hidhide_active, lambda: self.driver_state.hidhide_active))
         self.hidhide_uninstall.clicked.connect(lambda: apply_change(self, core.drivers.on_hidhide_button))
+        self.preserve_pairing = SwitchButton(hardware)
+        self.preserve_pairing.setAccessibleName(tr('Preserve Switch pairing'))
+        hardware.row('Preserve Switch pairing', self.preserve_pairing,
+                     'Hold SYNC to connect temporarily to this PC. Disconnect, then press a button to return to your paired Switch.')
+        self.preserve_pairing.checkedChanged.connect(lambda val: apply_setting(
+            self, core.settings, 'set_preserve_switch_pairing', 'preserve_switch_pairing', val, self._app_state))
         app = SettingsGroup('App', self.content); self.box.addWidget(app)
         self.startup = SwitchButton(app)
         self.minimized = SwitchButton(app)
         self.power = Segments(app)
         app.row('Run at startup', self.startup)
         app.row('Start minimized', self.minimized)
-        app.row('Power saving', self.power)
+        app.row('Power saving', self.power, 'Off prioritizes lowest latency; Auto reduces background activity; Full disables rumble and motion.')
         self.startup.checkedChanged.connect(lambda val: apply_setting(self, core.settings, 'set_run_at_startup', 'run_at_startup', val, self._app_state))
         self.minimized.checkedChanged.connect(lambda val: apply_setting(self, core.settings, 'set_start_minimized', 'start_minimized', val, self._app_state))
         self.power.currentItemChanged.connect(lambda val: apply_setting(self, core.settings, 'set_power_saving_mode', 'power_saving_mode', val, self._app_state))
         self.tray = PushButton(tr('Hide to system tray'), app)
-        app.row('System tray', self.tray, 'The close button quits Switch 2 Connect.')
+        close_pref = ui_theme.preferences().value('close_behavior', 'Quit')
+        self.tray_row = app.row('System tray', self.tray, self._tray_caption(close_pref))
         self.tray.clicked.connect(self.hide_window)
         self.close_behavior = ComboBox(app)
         for value in ('Quit', 'Hide to tray'):
             self.close_behavior.addItem(tr(value), userData=value)
-        self.close_behavior.setCurrentIndex(self.close_behavior.findData(ui_theme.preferences().value('close_behavior', 'Quit')))
+        self.close_behavior.setCurrentIndex(self.close_behavior.findData(close_pref))
         app.row('Close button behavior', self.close_behavior)
         self.close_behavior.currentIndexChanged.connect(lambda i: self.set_close_behavior(self.close_behavior.itemData(i)))
         interface = SettingsGroup('Interface', self.content); self.box.addWidget(interface)
@@ -107,14 +116,37 @@ class SettingsPage(ServicePage):
         about.row('License', BodyLabel(tr('GNU General Public License v3'), about))
         self.box.addStretch()
         self.bridge.event.connect(self.on_bus_event)
+        qconfig.themeChangedFinished.connect(self._refresh_driver_colors)
         call_core(core.settings.state, on_result=self.apply_settings)
         call_core(core.drivers.state, on_result=self.apply_driver)
         if hasattr(core, 'esp32'): call_core(core.esp32.state, on_result=self.apply_esp32)
 
+    @staticmethod
+    def _tray_caption(close_behavior):
+        if close_behavior == 'Hide to tray':
+            return 'The close button hides Switch 2 Connect to the system tray.'
+        return 'The close button quits Switch 2 Connect.'
+
+    def _refresh_driver_colors(self):
+        state = getattr(self, 'driver_state', None)
+        if state is None:
+            return
+        statuses = dict(state.install_states)
+        dark = isDarkTheme()
+        palette = {
+            'healthy': '#6ccb5f' if dark else '#0f7b0f',
+            'partial': '#fce100' if dark else '#9d5d00',
+        }
+        muted = '#a8a8a8' if dark else '#606060'
+        for name, (row, badge, button) in self.driver_rows.items():
+            health = statuses.get(name, 'healthy' if name == 'HidHide' and state.hidhide_service_state else 'unknown')
+            color = palette.get(health, muted)
+            badge.setStyleSheet(f"QLabel {{ color: {color}; }}")
+
     def on_bus_event(self, topic, payload):
         if topic == events.SETTINGS_CHANGED:
             keys = getattr(payload, 'keys', None)
-            if not keys or keys.intersection({'app', 'open_when_startup', 'run_at_startup', 'start_minimized', 'power_saving_mode'}):
+            if not keys or keys.intersection({'app', 'open_when_startup', 'run_at_startup', 'start_minimized', 'power_saving_mode', 'preserve_switch_pairing'}):
                 call_core(self.core.settings.state, on_result=self.apply_settings)
         elif topic == events.DRIVER_STATE_CHANGED: self.apply_driver(payload)
         elif topic == events.ESP32_STATE_CHANGED: self.apply_esp32(payload)
@@ -122,6 +154,7 @@ class SettingsPage(ServicePage):
     def apply_settings(self, state):
         self._settings_state = state
         self._app_state = state.app
+        sync(self.preserve_pairing, 'setChecked', state.app.preserve_switch_pairing)
         sync(self.startup, 'setChecked', state.app.run_at_startup)
         sync(self.minimized, 'setChecked', state.app.start_minimized)
         self.power.sync(('Off', 'Auto', 'Full'), state.app.power_saving_mode)
@@ -142,6 +175,7 @@ class SettingsPage(ServicePage):
             if name == 'USBIP' and state.usbip_restart_pending:
                 button.setText(tr('Restart Required')); button.setEnabled(not state.busy)
                 button.setAccessibleName(button.text()); button.setToolTip(button.text())
+        self._refresh_driver_colors()
         self.restart_notice.setVisible(state.usbip_restart_pending)
         self.keyboard.setCurrentIndex(self.keyboard.findData(state.keyboard_backend))
         self.mouse.setCurrentIndex(self.mouse.findData(state.mouse_backend))
@@ -155,7 +189,7 @@ class SettingsPage(ServicePage):
             row.setVisible(state.hidhide_service_state is True)
         for control in (self.auto_scan, self.manual_scan, self.hidhide, self.hidhide_uninstall): control.setEnabled(not state.busy)
 
-    def output_selector(self, group, title, state_field, setter):
+    def output_selector(self, group, title, state_field, setter, helper=None):
         combo = ComboBox(group)
         combo.setMinimumWidth(168)
         for backend in (WIN32_BACKEND, WINUHID_BACKEND):
@@ -170,7 +204,7 @@ class SettingsPage(ServicePage):
                 apply_change(self, setter, backend, old_args=(current,))
 
         combo.activated.connect(select)
-        return combo, group.row(title, combo)
+        return combo, group.row(title, combo, helper)
 
     def apply_esp32(self, state):
         self.esp_row.captionLabel.setText(' · '.join(filter(None, (tr(state.status), tr(state.firmware_text)))))
@@ -200,6 +234,9 @@ class SettingsPage(ServicePage):
         def write(value):
             ui_theme.preferences().setValue('close_behavior', value)
             sync(self.close_behavior, 'setCurrentIndex', self.close_behavior.findData(value))
+            caption = tr(self._tray_caption(value))
+            self.tray_row.helper_text = caption
+            self.tray_row.captionLabel.setText(caption)
         apply_change(self, write, name, old_args=(old,))
 
     def hide_window(self):

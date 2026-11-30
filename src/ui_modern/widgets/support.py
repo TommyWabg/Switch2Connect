@@ -14,21 +14,24 @@ class ThemedDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowModality(Qt.WindowModal)
+        self.setAttribute(Qt.WA_StyledBackground)
         FluentStyleSheet.DIALOG.apply(self)
+        setCustomStyleSheet(self, "QDialog { background: #f3f3f3; }",
+                            "QDialog { background: #202020; }")
 
 
 class FluentSurface(QWidget):
-    """Page canvas with a neutral layer beneath Fluent settings cards."""
+    """Page canvas with a neutral Windows 11 layer beneath Fluent settings cards."""
     def __init__(self, title, parent=None):
         super().__init__(parent)
         self.setAttribute(Qt.WA_StyledBackground)
         FluentStyleSheet.FLUENT_WINDOW.apply(self)
-        setCustomStyleSheet(self, "FluentSurface { background: #f7f7f7; }",
-                            "FluentSurface { background: #272727; }")
+        setCustomStyleSheet(self, "FluentSurface { background: #f3f3f3; }",
+                            "FluentSurface { background: #202020; }")
         self.box = QVBoxLayout(self)
         self.box.setVerticalSizeConstraint(QLayout.SetMinimumSize)
-        self.box.setContentsMargins(24, 24, 24, 24)
-        self.box.setSpacing(20)
+        self.box.setContentsMargins(28, 24, 28, 28)
+        self.box.setSpacing(22)
         self.box.addWidget(TitleLabel(tr(title), self))
 
 
@@ -42,7 +45,7 @@ class SettingsDialog(ThemedDialog):
         self.setModal(True)
         self.resize(820, 640)
         self.outer = QVBoxLayout(self)
-        self.outer.setContentsMargins(24, 20, 24, 20); self.outer.setSpacing(12)
+        self.outer.setContentsMargins(24, 20, 24, 20); self.outer.setSpacing(14)
         self.outer.addWidget(SubtitleLabel(tr(title), self))
         self.scroll = ScrollArea(self)
         self.scroll.setWidgetResizable(True)
@@ -50,7 +53,7 @@ class SettingsDialog(ThemedDialog):
         self.body = QWidget(self.scroll); self.body.setObjectName("mappingDialogBody"); self.scroll.setWidget(self.body)
         self.body.setAutoFillBackground(False)
         self.scroll.viewport().setAutoFillBackground(False)
-        self.box = QVBoxLayout(self.body); self.box.setContentsMargins(0, 0, 0, 0); self.box.setSpacing(12)
+        self.box = QVBoxLayout(self.body); self.box.setContentsMargins(0, 0, 12, 0); self.box.setSpacing(16)
         self.box.setVerticalSizeConstraint(QLayout.SetMinimumSize)
         self.box.setAlignment(Qt.AlignTop)
         self.outer.addWidget(self.scroll, 1)
@@ -112,6 +115,7 @@ class BatchSlider(Numeric):
         self.slider.setMinimumWidth(180)
         self.label = BodyLabel(self)
         self.label.setFixedWidth(48)
+        self.label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         self.layout().addWidget(self.label)
         self.slider.valueChanged.connect(lambda _: self.label.setText(f"{self.spin.value():g}"))
         self.started.connect(self.start_batch)

@@ -3,8 +3,9 @@ from ..i18n import tr
 from ..widgets.changes import apply_change
 from PySide6.QtCore import Qt, QEvent, Signal, QTimer
 from PySide6.QtGui import QKeySequence
-from PySide6.QtWidgets import QApplication, QWidget
-from qfluentwidgets import PushButton, BodyLabel, CaptionLabel, FlowLayout, FluentIcon, setCustomStyleSheet
+from PySide6.QtWidgets import QApplication, QHBoxLayout, QWidget
+from qfluentwidgets import (PushButton, TransparentPushButton, BodyLabel, CaptionLabel,
+                            FlowLayout, FluentIcon, setCustomStyleSheet, themeColor, qconfig)
 from .common import SettingsGroup, Segments
 from ..qt_bridge import call_core
 from .support import SettingsDialog
@@ -80,7 +81,7 @@ class RecordDialog(SettingsDialog):
                  parent=None, *, initial="", writer=None, on_saved=None, mode=None,
                  keyboard_snapshot=None):
         super().__init__(core, "Record keys", toast, parent)
-        self.resize(640, 448)
+        self.resize(640, 410)
         self.key, self.scope, self.writer, self.on_saved = key, scope, writer, on_saved
         self.keyboard_snapshot = keyboard_snapshot or pressed_keyboard_tokens
         self.setProperty("recording_active", False)
@@ -93,39 +94,59 @@ class RecordDialog(SettingsDialog):
             self.tokens = canonical_tokens(initial.split(":", 1)[1].split("+"))
         group = SettingsGroup("Custom mapping", self); self.box.addWidget(group)
         self.capture = PushButton(FluentIcon.EDIT, tr("Click to record"), self)
+        self.capture.setMinimumWidth(200)
         self.capture.setFocusPolicy(Qt.StrongFocus)
         self.capture.setAccessibleName(tr("Recording area"))
-        group.row("Capture input", self.capture)
+        group.row("Capture input", self.capture, "Click the button, then press keys, mouse buttons, wheel, or controller buttons.")
         self.chips = QWidget(self); self.chip_layout = FlowLayout(self.chips, needAni=False)
-        self.chip_layout.setContentsMargins(0, 0, 0, 0)
-        self.chip_layout.setHorizontalSpacing(4); self.chip_layout.setVerticalSpacing(4)
-        recorded = group.row("Recorded keys", None)
+        self.chip_layout.setContentsMargins(0, 4, 0, 2)
+        self.chip_layout.setHorizontalSpacing(6); self.chip_layout.setVerticalSpacing(6)
+        key_actions = QWidget(self)
+        action_line = QHBoxLayout(key_actions); action_line.setContentsMargins(0, 0, 0, 0); action_line.setSpacing(6)
+        self.add_tab = TransparentPushButton(FluentIcon.ADD, tr("Add Tab"), key_actions)
+        self.add_tab.setToolTip(tr("Record a navigation key"))
+        self.add_tab.clicked.connect(lambda: self.add_tokens(["VK_TAB"]))
+        self.clear = TransparentPushButton(FluentIcon.DELETE, tr("Clear"), key_actions)
+        self.clear.setToolTip(tr("Remove all recorded keys"))
+        self.clear.clicked.connect(self.clear_tokens)
+        action_line.addWidget(self.add_tab); action_line.addWidget(self.clear)
+        recorded = group.row("Recorded keys", key_actions)
         recorded.textLayout.setSpacing(4)
         recorded.textLayout.addWidget(self.chips)
         self.mode = Segments(self); self.mode.sync(("Hold", "Tap"), mode)
         group.row("Activation", self.mode)
-        self.clear = PushButton(tr("Clear"), self); group.row("Remove all recorded keys", self.clear)
-        self.clear.clicked.connect(self.clear_tokens)
-        self.add_tab = PushButton(tr("Add Tab"), self); self.add_tab.clicked.connect(lambda: self.add_tokens(["VK_TAB"]))
-        group.row("Record a navigation key", self.add_tab)
-        self.box.addWidget(CaptionLabel(tr("Escape cancels. Tab moves between controls. Empty recordings restore Default."), self))
+        hint = CaptionLabel(tr("Escape cancels. Tab moves between controls. Empty recordings restore Default."), self)
+        hint.setWordWrap(True)
+        hint.setTextColor("#606060", "#b0b0b0")
+        self.outer.addWidget(hint)
         self.footer(self.save_recording)
         self.render_tokens()
         self.controller_tokens.connect(self.receive_controller, Qt.QueuedConnection)
         self.finished.connect(self.stop)
+        qconfig.themeChangedFinished.connect(self._update_capture_style)
         QApplication.instance().installEventFilter(self)
         self.capture.setFocus()
+
+    def _update_capture_style(self):
+        if self.recording:
+            accent = themeColor().name()
+            style = (f"PushButton {{ border: 2px solid {accent}; color: {accent}; font-weight: 600; }}")
+            setCustomStyleSheet(self.capture, style, style)
+        else:
+            setCustomStyleSheet(self.capture, "", "")
 
     def start_recording(self):
         self.tokens.clear(); self.pressed.clear(); self.render_tokens()
         self.recording = True; self.setProperty("recording_active", True)
         self.capture.setText(tr("Recording... release all inputs to finish"))
+        self._update_capture_style()
         self.start_controller()
 
     def finish_recording(self):
         self.recording = False; self.setProperty("recording_active", False)
         self.generation += 1; self.pressed.clear(); self.wheel_timer.stop()
         self.capture.setText(tr("Click to record"))
+        self._update_capture_style()
         call_core(self.core.profiles.end_controller_combo_capture)
 
     def finish_if_released(self):
@@ -157,13 +178,26 @@ class RecordDialog(SettingsDialog):
             chip = self.chip_layout.itemAt(index).widget()
             chip.hide(); chip.deleteLater()
         self.chip_layout.removeAllWidgets()
-        for token in self.tokens or ["No keys recorded"]:
-            chip = BodyLabel(input_display(token), self.chips)
-            if self.tokens:
-                chip.setContentsMargins(8, 4, 8, 4)
-                setCustomStyleSheet(chip, "BodyLabel { background: #ebebeb; border-radius: 4px; }",
-                                    "BodyLabel { background: #454545; border-radius: 4px; }")
-            chip.setToolTip(input_display(token)); self.chip_layout.addWidget(chip)
+        if not self.tokens:
+            empty = CaptionLabel(tr("No keys recorded"), self.chips)
+            empty.setTextColor("#666666", "#a8a8a8")
+            self.chip_layout.addWidget(empty)
+        else:
+            for idx, token in enumerate(self.tokens):
+                if idx > 0:
+                    plus = CaptionLabel("+", self.chips)
+                    plus.setTextColor("#666666", "#a8a8a8")
+                    plus.setContentsMargins(0, 4, 0, 4)
+                    self.chip_layout.addWidget(plus)
+                text = input_display(token)
+                chip = BodyLabel(text, self.chips)
+                chip.setContentsMargins(9, 3, 9, 4)
+                setCustomStyleSheet(
+                    chip,
+                    "BodyLabel { background: #f5f5f5; border: 1px solid #d4d4d4; border-bottom: 2px solid #c2c2c2; border-radius: 5px; font-weight: 600; }",
+                    "BodyLabel { background: #383838; border: 1px solid #525252; border-bottom: 2px solid #262626; border-radius: 5px; font-weight: 600; }",
+                )
+                chip.setToolTip(text); self.chip_layout.addWidget(chip)
         self.chips.setToolTip(input_display("+".join(self.tokens)))
 
     @property

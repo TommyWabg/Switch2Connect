@@ -3,7 +3,7 @@ from ...i18n import tr
 from ...widgets.changes import apply_change
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QWidget, QHBoxLayout
-from qfluentwidgets import Slider, SwitchButton, BodyLabel
+from qfluentwidgets import Slider, SwitchButton, BodyLabel, FluentIcon
 from app_core import events
 from ...widgets.common import SettingsGroup, SettingRow, ExpandSettingRow, Segments
 from ...qt_bridge import call_core
@@ -27,45 +27,54 @@ class RumblePage(ServicePage):
         self.mode = Segments(group)
         group.row('Mode', self.mode)
         self.mode.currentItemChanged.connect(lambda value: apply_change(self, core.settings.set_rumble_mode, value, old_args=(self.view.mode,)))
-        self.impulse = ExpandSettingRow('Impulse triggers', 'Add vibration to the controller triggers.', parent=self.content)
-        self.audio = ExpandSettingRow('Audio haptics', 'Turn audio output into controller vibration.', parent=self.content)
-        for key, title, low, high, owner in (
-            ('vibration_strength', 'Strength', 0, 10, group),
-            ('vibration_frequency', 'Frequency', 1, 10, group),
-            ('impulse_trigger_strength', 'Strength', 1, 10, self.impulse),
-            ('impulse_trigger_frequency', 'Frequency', 1, 10, self.impulse)):
-            holder = QWidget(owner); layout = QHBoxLayout(holder); layout.setContentsMargins(0, 0, 0, 0)
+
+        def add_slider(key, title, low, high, owner):
+            holder = QWidget(owner); layout = QHBoxLayout(holder); layout.setContentsMargins(0, 0, 0, 0); layout.setSpacing(8)
             slider = Slider(Qt.Horizontal, holder)
             slider.setRange(low, high)
             slider.setSingleStep(1)
             slider.setMinimumWidth(180)
             slider.setAccessibleName(tr(title))
-            label = BodyLabel('', holder); label.setFixedWidth(28)
+            label = BodyLabel('', holder); label.setFixedWidth(28); label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
             layout.addWidget(slider); layout.addWidget(label)
             self.controls[key] = slider
-            row = SettingRow(title, control=holder, parent=owner)
-            (owner.addRow if isinstance(owner, SettingsGroup) else owner.add_body_widget)(row)
+            row = owner.addRow(SettingRow(title, control=holder, parent=owner)) if isinstance(owner, SettingsGroup) else owner.add_setting(title, holder)
             self.rows[key] = row
             slider.valueChanged.connect(lambda value, k=key, l=label: (l.setText(str(value)), self.queue(k, value)))
             slider.sliderPressed.connect(lambda k=key: self.begin_drag(k))
             slider.sliderReleased.connect(lambda k=key: self.end_drag(k))
             slider._value_label = label
-        holder = QWidget(group); line = QHBoxLayout(holder); line.setContentsMargins(0, 0, 0, 0)
-        delay = int_spin(holder); line.addWidget(delay); line.addWidget(BodyLabel('ms', holder))
-        delay.setAccessibleName(tr('Rumble delay in milliseconds'))
-        self.controls['rumble_delay_ms'] = delay
-        group.row('Delay', holder)
-        delay.valueChanged.connect(lambda value: apply_change(self, core.settings.set_rumble_setting, 'rumble_delay_ms', value, old_args=('rumble_delay_ms', self.values['rumble_delay_ms'])))
-        for key, title, owner in (
-            ('impulse_trigger_enabled', 'Impulse triggers', self.impulse),
-            ('impulse_trigger_dynamic_frequency', 'Dynamic frequency', self.impulse),
-            ('audio_haptics_enabled', 'Audio haptics', self.audio),
-            ('adaptive_triggers_enabled', 'Adaptive triggers', self.audio)):
+
+        def add_switch(key, title, owner, caption=None):
             switch = SwitchButton(owner)
+            switch.setOnText(''); switch.setOffText('')
+            switch.setFocusPolicy(Qt.StrongFocus)
             switch.setAccessibleName(tr(title))
             self.controls[key] = switch
-            owner.add_body_widget(SettingRow(title, control=switch, parent=owner))
+            row = owner.add_setting(title, switch, caption=caption)
+            self.rows[key] = row
             switch.checkedChanged.connect(lambda value, k=key: apply_change(self, core.settings.set_rumble_setting, k, value, old_args=(k, self.values[k])))
+
+        add_slider('vibration_strength', 'Strength', 0, 10, group)
+        add_slider('vibration_frequency', 'Frequency', 1, 10, group)
+        delay = int_spin(group)
+        delay.setSuffix(' ms')
+        delay.setFixedWidth(140)
+        delay.setAccessibleName(tr('Rumble delay in milliseconds'))
+        self.controls['rumble_delay_ms'] = delay
+        group.row('Delay', delay, 'Delay rumble output slightly to match Bluetooth audio or display latency.')
+        delay.valueChanged.connect(lambda value: apply_change(self, core.settings.set_rumble_setting, 'rumble_delay_ms', value, old_args=('rumble_delay_ms', self.values['rumble_delay_ms'])))
+
+        self.impulse = ExpandSettingRow('Impulse triggers', 'Add vibration to the controller triggers.', parent=self.content, icon=FluentIcon.GAME)
+        add_switch('impulse_trigger_enabled', 'Impulse triggers', self.impulse)
+        add_switch('impulse_trigger_dynamic_frequency', 'Dynamic frequency', self.impulse)
+        add_slider('impulse_trigger_strength', 'Strength', 1, 10, self.impulse)
+        add_slider('impulse_trigger_frequency', 'Frequency', 1, 10, self.impulse)
+
+        self.audio = ExpandSettingRow('Audio haptics', 'Turn audio output into controller vibration.', parent=self.content, icon=FluentIcon.HEADPHONE)
+        add_switch('audio_haptics_enabled', 'Audio haptics', self.audio)
+        add_switch('adaptive_triggers_enabled', 'Adaptive triggers', self.audio)
+
         self.box.addWidget(self.impulse); self.box.addWidget(self.audio); self.box.addStretch()
         self.bridge.event.connect(self.on_bus_event)
         call_core(core.settings.state, on_result=self.apply_settings)
@@ -93,8 +102,10 @@ class RumblePage(ServicePage):
         self.rows['vibration_strength'].setVisible(view.mode != 'Native')
         self.rows['vibration_frequency'].setVisible(view.frequency_visible)
         self.rows['impulse_trigger_frequency'].setVisible(view.impulse_trigger_enabled and not view.impulse_trigger_dynamic_frequency)
-        self.rows["impulse_trigger_strength"].setVisible(view.impulse_trigger_enabled)
-        self.controls["impulse_trigger_dynamic_frequency"].parentWidget().setVisible(view.impulse_trigger_enabled)
+        self.rows['impulse_trigger_strength'].setVisible(view.impulse_trigger_enabled)
+        self.rows['impulse_trigger_dynamic_frequency'].setVisible(view.impulse_trigger_enabled)
+        self.impulse.card.setContent(f"{tr('Enabled' if view.impulse_trigger_enabled else 'Disabled')} · {tr('Add vibration to the controller triggers.')}")
+        self.audio.card.setContent(f"{tr('Enabled' if view.audio_haptics_enabled else 'Disabled')} · {tr('Turn audio output into controller vibration.')}")
         self.impulse.setVisible(view.impulse_trigger_available)
         self.audio.setVisible(view.audio_haptics_available)
 

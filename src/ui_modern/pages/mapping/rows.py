@@ -2,7 +2,8 @@ from ...i18n import tr
 from ...widgets.changes import apply_change
 from PySide6.QtCore import Qt, QEvent
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget, QSizePolicy
-from qfluentwidgets import DropDownPushButton, TransparentToolButton, TransparentPushButton, FluentIcon, BodyLabel, setCustomStyleSheet
+from qfluentwidgets import (DropDownPushButton, TransparentToolButton, TransparentPushButton,
+                            FluentIcon, BodyLabel, setCustomStyleSheet, themeColor, qconfig, isDarkTheme)
 from ...widgets.common import Segments
 from ...widgets.recording import RecordDialog
 from ...widgets.pickers import OptionPicker
@@ -23,31 +24,53 @@ class MappingRow(QWidget):
         self.value.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
         self.value.setMinimumHeight(32)
         self.value.installEventFilter(self)
+        self.configure_button = TransparentToolButton(FluentIcon.SETTING, controls)
+        self.configure_button.setFixedSize(32, 32)
+        self.configure_button.setToolTip(tr("Configure…"))
+        self.configure_button.setAccessibleName(tr("Configure {title}", title=setting_title(snapshot.label.rstrip(":"))))
         self.reset = TransparentToolButton(FluentIcon.ROTATE, controls)
         self.reset.setFixedSize(32, 32)
         self.reset.setAccessibleName(tr("Reset {title}", title=setting_title(snapshot.label.rstrip(":")))); self.reset.setToolTip(tr("Restore Default"))
         box.addWidget(self.value, 1)
+        box.addWidget(self.configure_button)
         box.addWidget(self.reset)
         outer.addWidget(self.titleLabel); outer.addWidget(controls)
         self.page, self.scope, self.writer, self.configure_callback = page, scope, writer, configure
+        self._display_text = ""
         self.value.clicked.connect(self.pick)
+        self.configure_button.clicked.connect(self.configure)
         self.reset.clicked.connect(self.restore_default)
+        qconfig.themeChangedFinished.connect(self._refresh_title_style)
         self.update_snapshot(snapshot)
+
+    def _refresh_title_style(self):
+        snapshot = getattr(self, "snapshot", None)
+        if snapshot is None:
+            return
+        if not snapshot.is_default:
+            color = themeColor().name()
+            self.titleLabel.setStyleSheet(f"BodyLabel {{ color: {color}; font-weight: 600; }}")
+        else:
+            self.titleLabel.setStyleSheet("")
 
     def update_snapshot(self, snapshot):
         self.snapshot = snapshot
         self.titleLabel.setText(setting_title(snapshot.label.rstrip(":")))
         display = input_display(snapshot.display_text)
-        self.value.setToolTip(display)
+        self._display_text = display
+        tooltip = f"{display} · {tr(snapshot.mode)}" if snapshot.mode else display
+        self.value.setToolTip(tooltip)
         self._fit_value_text()
         self.value.setAccessibleName(self.titleLabel.text() + " " + display)
         self.can_configure = bool(self.configure_callback) or (not self.writer and snapshot.configurable)
+        self.configure_button.setVisible(self.can_configure)
         self.reset.setVisible(not snapshot.is_default)
+        self._refresh_title_style()
         self.setVisible(snapshot.visible)
 
     def _fit_value_text(self):
         width = max(0, self.value.width() - 40)
-        self.value.setText(self.value.fontMetrics().elidedText(self.value.toolTip(), Qt.ElideRight, width))
+        self.value.setText(self.value.fontMetrics().elidedText(self._display_text, Qt.ElideRight, width))
 
     def eventFilter(self, watched, event):
         if event.type() == QEvent.Resize and watched is self.value:

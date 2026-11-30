@@ -73,8 +73,12 @@ class OptionPicker(FlyoutViewBase):
         self.installEventFilter(self)
 
     def choose_item(self, item):
-        if item is not None and item.parent() is not None and not item.isHidden():
-            self.select(item.data(0, Qt.UserRole))
+        if item is None or item.isHidden():
+            return
+        if item.parent() is None:
+            item.setExpanded(not item.isExpanded())
+            return
+        self.select(item.data(0, Qt.UserRole))
 
     def refresh_accessible_rows(self):
         # Qt caches tree accessibility children by visible row number. Hiding
@@ -226,7 +230,10 @@ class SwitchInputPanel(QWidget):
     def __init__(self, options, parent=None):
         from qfluentwidgets import CheckBox
         super().__init__(parent)
-        grid = QGridLayout(self); grid.setContentsMargins(0, 0, 0, 0)
+        grid = QGridLayout(self)
+        grid.setContentsMargins(16, 12, 16, 12)
+        grid.setHorizontalSpacing(12)
+        grid.setVerticalSpacing(8)
         self.checks = {}
         for index, option in enumerate(options):
             value = getattr(option, "value", option)

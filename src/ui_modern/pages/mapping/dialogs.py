@@ -3,7 +3,8 @@ from ...widgets.changes import apply_change, setting_writer
 from ...widgets.display import setting_title
 import sys
 from PySide6.QtCore import QSignalBlocker
-from qfluentwidgets import SwitchButton, DoubleSpinBox
+from PySide6.QtWidgets import QVBoxLayout
+from qfluentwidgets import SwitchButton, DoubleSpinBox, FluentIcon, SimpleCardWidget, FlowLayout
 from ...widgets.common import SettingsGroup, ExpandSettingRow, Segments
 from ...widgets.support import SettingsDialog, BatchSlider
 from .rows import MappingRow
@@ -36,7 +37,7 @@ class DeadzoneDialog(SettingsDialog):
             link = SwitchButton(self)
             self.links[row.family] = link
             link.setChecked(row.linked)
-            group.row("Link left and right", link)
+            group.row("Link left and right", link, "Adjusting one stick updates both sides.")
             link.checkedChanged.connect(lambda value, family=row.family: self.set_link(family, value))
             for side in ("left", "right"):
                 slider = BatchSlider(core, 0, 100, 1, getattr(row, side),
@@ -95,11 +96,18 @@ class JoystickDialog(SettingsDialog):
             self.scroll.currentItemChanged.connect(setting_writer(self, core.settings.set_joystick_setting, key, "scroll_mode", suffix=(scope,), read=lambda: self.view.scroll_mode))
             self.activation.currentItemChanged.connect(setting_writer(self, core.settings.set_joystick_setting, key, "scroll_activation", suffix=(scope,), read=lambda: self.view.scroll_activation))
         elif mode == "Custom":
+            card = SimpleCardWidget(group)
+            grid = FlowLayout(card, needAni=False)
+            grid.setContentsMargins(16, 12, 16, 16)
+            grid.setHorizontalSpacing(16)
+            grid.setVerticalSpacing(12)
             for direction in ("up", "down", "left", "right", "click"):
                 model = next(row for row in view.mapping_rows if row.key == key + "_" + direction)
-                widget = MappingRow(self, model, scope, self)
+                widget = MappingRow(self, model, scope, card)
+                widget.setMinimumWidth(190)
                 self.rows[direction] = widget
-                group.addRow(widget)
+                grid.addWidget(widget)
+            group.addRow(card)
         self.start_settings()
         self.footer()
         self.finished.connect(lambda _: self.sensitivity.finish() if self.sensitivity else None)
@@ -137,11 +145,16 @@ class ActivationDialog(SettingsDialog):
         controls = {c.key: c for c in view.controls}
         group = SettingsGroup("Activation", self)
         self.box.addWidget(group)
-        self.simultaneous = MappingRow(self, view.simultaneous_mapping, None, self,
+        simul_card = SimpleCardWidget(group)
+        simul_layout = QVBoxLayout(simul_card)
+        simul_layout.setContentsMargins(16, 12, 16, 12)
+        self.simultaneous = MappingRow(self, view.simultaneous_mapping, None, simul_card,
                                       writer=setting_writer(self, core.settings.set_in_app_gyro_setting, key, "simul", suffix=(None,), read=lambda: self.values()["simul"]))
-        group.addRow(self.simultaneous)
-        for name, title in (("deadzone_mode", "Trigger deadzone"), ("dampening_mode", "Trigger dampening")):
-            disclosure = ExpandSettingRow(title, "Choose controller inputs", parent=self)
+        simul_layout.addWidget(self.simultaneous)
+        group.addRow(simul_card)
+        for name, title, icon in (("deadzone_mode", "Trigger deadzone", FluentIcon.SPEED_OFF),
+                                  ("dampening_mode", "Trigger dampening", FluentIcon.SPEED_MEDIUM)):
+            disclosure = ExpandSettingRow(title, "Choose controller inputs", parent=self, icon=icon)
             group.addRow(disclosure)
             panel = SwitchInputPanel(controls[name].options, self)
             self.selections[name] = panel.checks
@@ -150,6 +163,7 @@ class ActivationDialog(SettingsDialog):
             disclosure.add_body_widget(panel)
             self.field_rows[name] = disclosure
             numeric_group = SettingsGroup(title + " tuning", self)
+            numeric_group.layout().setContentsMargins(16, 4, 16, 12)
             disclosure.add_body_widget(numeric_group)
             prefix = name.removesuffix("mode")
             for control in view.controls:

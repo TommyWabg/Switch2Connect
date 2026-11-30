@@ -3,8 +3,8 @@ import os
 import sys
 from PySide6.QtCore import QEvent, QObject, Qt
 from PySide6.QtGui import QGuiApplication, QIcon
-from PySide6.QtWidgets import QAbstractScrollArea, QApplication
-from qfluentwidgets import SmoothScrollDelegate
+from PySide6.QtWidgets import QAbstractScrollArea, QAbstractSpinBox, QApplication, QSlider
+from qfluentwidgets import ComboBox as FluentComboBox, SmoothScrollDelegate
 from .qt_bridge import QtUiPort, call_core, gui_dispatcher
 from .main_window import MainWindow
 from .theme import initialize_theme, current_ui_priority, set_ui_priority
@@ -12,15 +12,23 @@ from .restart import schedule_relaunch
 
 
 class NativeWheelScrolling(QObject):
-    """Let Qt scroll pages and item views directly, including lazy Fluent popups."""
+    """Let Qt scroll pages directly and protect unfocused controls from stray wheel edits."""
 
     def eventFilter(self, widget, event):
-        if event.type() == QEvent.Type.Show and isinstance(widget, QAbstractScrollArea):
+        kind = event.type()
+        if kind == QEvent.Type.Show and isinstance(widget, QAbstractScrollArea):
             delegate = widget.findChild(SmoothScrollDelegate, options=Qt.FindDirectChildrenOnly)
             if delegate is not None:
                 # The delegate intercepts viewport wheel input to queue animation frames.
                 # Its overlay scrollbars still track the native bars via signals.
                 widget.viewport().removeEventFilter(delegate)
+        elif kind == QEvent.Type.Wheel and isinstance(widget, (QSlider, QAbstractSpinBox, FluentComboBox)):
+            window = widget.window()
+            if window is not None and window.property("recording_active"):
+                return False
+            if not widget.hasFocus():
+                event.ignore()
+                return True
         return False
 
 

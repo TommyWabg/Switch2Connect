@@ -3,7 +3,7 @@ from ...i18n import tr
 from ...widgets.support import ThemedDialog
 from ...widgets.changes import apply_change, bind_numeric
 from PySide6.QtWidgets import QDialog, QLayout, QVBoxLayout, QWidget, QHBoxLayout
-from qfluentwidgets import ScrollArea, DropDownPushButton, PushButton, BodyLabel, SubtitleLabel
+from qfluentwidgets import ScrollArea, DropDownPushButton, PushButton, BodyLabel, CaptionLabel, SubtitleLabel, FluentIcon, setCustomStyleSheet
 from app_core import events
 from ...widgets.display import input_display, setting_title
 from ...qt_bridge import BusBridge, call_core
@@ -38,7 +38,9 @@ class IrSensorDialog(ThemedDialog):
         box.addWidget(SubtitleLabel(tr(f"{side.title()} IR sensor"), self))
         category_label = {"xbox": "Xbox", "ps4": "PS4", "ps5_winuhid": "PS5 · WinUHid",
             "ps5_usbip": "PS5 · USBIP", "switch1": "Switch", "switch2": "Switch 2"}.get(self.category, self.category)
-        self.origin_label = BodyLabel(f"{self.profile_name} · {category_label} · {tr('Mode shift' if scope else 'Controller mapping')}", self)
+        origin_parts = filter(None, (self.profile_name, category_label, tr('Mode shift' if scope else 'Controller mapping')))
+        self.origin_label = CaptionLabel(" · ".join(origin_parts), self)
+        self.origin_label.setTextColor("#606060", "#b0b0b0")
         self.origin_label.setToolTip(self.origin_label.text()); box.addWidget(self.origin_label)
         scroll = ScrollArea(self)
         scroll.setWidgetResizable(True)
@@ -46,10 +48,12 @@ class IrSensorDialog(ThemedDialog):
         content = QWidget(scroll); scroll.setWidget(content); box.addWidget(scroll)
         content.setAutoFillBackground(False)
         scroll.viewport().setAutoFillBackground(False)
-        self.body = QVBoxLayout(content); self.body.setContentsMargins(0, 8, 0, 8); self.body.setSpacing(12)
+        self.body = QVBoxLayout(content); self.body.setContentsMargins(0, 8, 12, 8); self.body.setSpacing(14)
         self.body.setVerticalSizeConstraint(QLayout.SetMinimumSize)
         self.general = SettingsGroup("Function", content); self.body.addWidget(self.general)
         self.function = DropDownPushButton(tr("Default (IR Mouse)"), self); self.function.setFixedWidth(260)
+        dd_style = "DropDownPushButton { text-align: left; padding-left: 12px; }"
+        setCustomStyleSheet(self.function, dd_style, dd_style)
         self.function.clicked.connect(self.pick_function)
         self.function_row = self.general.row("IR function", self.function)
         self.mode = Choice(self)
@@ -60,12 +64,16 @@ class IrSensorDialog(ThemedDialog):
         reset.clicked.connect(lambda: self.set_function("Default"))
         self.general.row("Reset function", reset)
         self.reset_button = reset
-        self.mouse = ExpandSettingRow("IR mouse settings", parent=content)
+        self.mouse = ExpandSettingRow("IR mouse settings", parent=content, icon=FluentIcon.MOVE)
         self.body.addWidget(self.mouse)
-        self.mouse_group = SettingsGroup("Mouse", self.mouse.view); self.mouse.add_body_widget(self.mouse_group)
-        self.gyro = ExpandSettingRow("In-app gyro settings", parent=content)
+        self.mouse_group = SettingsGroup("Mouse", self.mouse.view)
+        self.mouse_group.layout().setContentsMargins(16, 10, 16, 12)
+        self.mouse.add_body_widget(self.mouse_group)
+        self.gyro = ExpandSettingRow("In-app gyro settings", parent=content, icon=FluentIcon.ROTATE)
         self.body.addWidget(self.gyro)
-        self.gyro_group = SettingsGroup("Activation settings", self.gyro.view); self.gyro.add_body_widget(self.gyro_group)
+        self.gyro_group = SettingsGroup("Activation settings", self.gyro.view)
+        self.gyro_group.layout().setContentsMargins(16, 10, 16, 12)
+        self.gyro.add_body_widget(self.gyro_group)
         self.profile = SettingsGroup("Change profile", content); self.body.addWidget(self.profile)
         self.profile_mode = Choice(self)
         self.profile_mode.sync(("Auto", "Manual"), core.settings.state().app.change_profile_mode)
@@ -82,6 +90,7 @@ class IrSensorDialog(ThemedDialog):
         self.bridge = BusBridge(core.bus, self)
         self.bridge.event.connect(self.apply_event)
         self.destroyed.connect(self.bridge.close)
+        self._auto_expanded = set()
         self.refresh()
 
     def same_origin(self):
@@ -108,6 +117,7 @@ class IrSensorDialog(ThemedDialog):
         self.mode_row.setVisible(view.mode is not None)
         if view.mode:
             self.mode.sync(("Hold", "Tap"), view.mode)
+        self.reset_button.setEnabled(view.function != "Default")
         self.mouse.setVisible(view.function == "Default")
         is_gyro = view.is_gyro
         self.gyro.setVisible(is_gyro)
@@ -124,6 +134,8 @@ class IrSensorDialog(ThemedDialog):
                 self.controls[c.key], self.rows[c.key] = widget, row
                 if c.options:
                     widget.setFixedWidth(260)
+                    dd_style = "DropDownPushButton { text-align: left; padding-left: 12px; }"
+                    setCustomStyleSheet(widget, dd_style, dd_style)
                     widget.clicked.connect(lambda checked=False, key=c.key: self.pick_inputs(key))
                 else:
                     bind_numeric(self, widget, lambda v, key=c.key: self.numeric_write(key, v),
@@ -133,6 +145,12 @@ class IrSensorDialog(ThemedDialog):
                 widget.sync(c.value)
             else:
                 self.selection_text(widget, c.value)
+        if view.function == "Default" and "mouse" not in self._auto_expanded:
+            self._auto_expanded.add("mouse")
+            self.mouse.setExpand(True, animate=False)
+        if is_gyro and "gyro" not in self._auto_expanded:
+            self._auto_expanded.add("gyro")
+            self.gyro.setExpand(True, animate=False)
 
     @staticmethod
     def selection_text(button, value):
@@ -216,9 +234,13 @@ class IrSensorDialog(ThemedDialog):
                         lambda key=c.key: self.gyro_values[key], row)
                 elif c.key == "simul":
                     widget.setFixedWidth(260)
+                    dd_style = "DropDownPushButton { text-align: left; padding-left: 12px; }"
+                    setCustomStyleSheet(widget, dd_style, dd_style)
                     widget.clicked.connect(lambda: self.pick_simultaneous(view.simultaneous_options))
                 else:
                     widget.setFixedWidth(260)
+                    dd_style = "DropDownPushButton { text-align: left; padding-left: 12px; }"
+                    setCustomStyleSheet(widget, dd_style, dd_style)
                     widget.clicked.connect(lambda checked=False, key=c.key: self.pick_inputs(key, True))
             widget = self.gyro_controls[c.key]
             if isinstance(widget, Numeric):

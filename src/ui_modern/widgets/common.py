@@ -28,12 +28,20 @@ class SvgImage(QSvgWidget):
 
 class FitImage(QWidget):
     """Raster art scaled to fit and centred, keeping its aspect ratio."""
-    def __init__(self, path, parent=None):
+    def __init__(self, path, parent=None, *, padding=0):
         super().__init__(parent)
         self.pixmap = QPixmap(str(path))
+        self.padding = padding
 
     def paintEvent(self, event):
-        scaled = self.pixmap.size().scaled(self.size(), Qt.KeepAspectRatio)
+        avail = self.size()
+        if self.padding:
+            avail = avail.shrunkBy(self.contentsMargins())
+            w = max(1, avail.width() - self.padding * 2)
+            h = max(1, avail.height() - self.padding * 2)
+            scaled = self.pixmap.size().scaled(w, h, Qt.KeepAspectRatio)
+        else:
+            scaled = self.pixmap.size().scaled(avail, Qt.KeepAspectRatio)
         x, y = (self.width() - scaled.width()) // 2, (self.height() - scaled.height()) // 2
         painter = QPainter(self)
         painter.setRenderHint(QPainter.SmoothPixmapTransform)
@@ -48,9 +56,9 @@ class SettingRow(SettingCard):
         self.hBoxLayout.takeAt(1)  # remove the spacer reserved for a leading icon
         self.hBoxLayout.takeAt(self.hBoxLayout.count() - 1)  # give spare width to the text column
         self.hBoxLayout.setStretch(self.hBoxLayout.indexOf(self.vBoxLayout), 1)
-        self.hBoxLayout.setContentsMargins(16, 8, 16, 8)
+        self.hBoxLayout.setContentsMargins(16, 10, 16, 10)
         self.setMaximumHeight(16777215)
-        self.setMinimumHeight(64 if caption else 48)
+        self.setMinimumHeight(64 if caption else 50)
         self.textLayout = self.vBoxLayout
         self.captionLabel = self.contentLabel
         self.titleLabel.setWordWrap(True)
@@ -88,7 +96,7 @@ class WarningSettingRow(InfoBar):
         for label, size in ((self.titleLabel, 14), (self.contentLabel, 12)):
             font = label.font(); font.setPixelSize(size); label.setFont(font)
             label.setWordWrap(True)
-        self.hBoxLayout.setContentsMargins(8, 4, 16, 4)
+        self.hBoxLayout.setContentsMargins(12, 6, 16, 6)
 
     def _adjustText(self):
         self.titleLabel.setText(self.title)
@@ -105,7 +113,7 @@ class SettingsGroup(QWidget):
         super().__init__(parent)
         # Let the scroll area grow before it takes height from preceding groups.
         self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Minimum)
-        outer = QVBoxLayout(self); outer.setContentsMargins(0, 0, 0, 0); outer.setSpacing(8)
+        outer = QVBoxLayout(self); outer.setContentsMargins(0, 0, 0, 0); outer.setSpacing(10)
         self.box = QVBoxLayout(); self.box.setContentsMargins(0, 0, 0, 0); self.box.setSpacing(4)
         self.heading = QHBoxLayout()
         self.label = StrongBodyLabel(tr(title), self)
@@ -130,7 +138,10 @@ class ExpandSettingRow(QWidget):
     def __init__(self, title, caption=None, parent=None, *, icon=FluentIcon.SETTING):
         super().__init__(parent)
         self.isExpand = False
-        self.card = HeaderSettingCard(icon, setting_title(title), tr(caption or ""), self)
+        self.card = HeaderSettingCard(icon if icon is not None else QIcon(), setting_title(title), tr(caption or ""), self)
+        if icon is None:
+            self.card.iconLabel.hide()
+        self.card.setCursor(Qt.PointingHandCursor)
         self.card.expandButton.setAccessibleName(self.card.titleLabel.text())
         self.card.expandButton.setFocusPolicy(Qt.StrongFocus)
         self.card.expandButton.clicked.connect(lambda: self.setExpand(not self.isExpand))
@@ -149,10 +160,19 @@ class ExpandSettingRow(QWidget):
         self._animation.finished.connect(lambda: self.view.setVisible(self.isExpand))
         self.view.installEventFilter(self)
 
-    def add_body_widget(self, widget):
+    def add_body_widget(self, widget, *, padded=False):
+        if padded:
+            holder = QWidget(self.view)
+            layout = QVBoxLayout(holder)
+            layout.setContentsMargins(16, 12, 16, 12)
+            layout.setSpacing(0)
+            layout.addWidget(widget)
+            self.viewLayout.addWidget(holder)
+            return holder
         self.viewLayout.addWidget(widget)
+        return widget
 
-    def add_setting(self, title, control):
+    def add_setting(self, title, control, caption=None):
         """Return a single visibility handle for a setting and its divider."""
         row = QWidget(self.view)
         layout = QVBoxLayout(row)
@@ -160,15 +180,28 @@ class ExpandSettingRow(QWidget):
         layout.setSpacing(0)
         if self.viewLayout.count():
             layout.addWidget(GroupSeparator(row))
-        layout.addWidget(GroupWidget(QIcon(), tr(title), "", control, parent=row))
-        self.add_body_widget(row)
+        if control is not None and hasattr(control, "setOnText"):
+            control.setOnText("")
+            control.setOffText("")
+            control.setFocusPolicy(Qt.StrongFocus)
+        if control is not None and not control.accessibleName() and not isinstance(control, PushButton):
+            control.setAccessibleName(setting_title(title))
+        if isinstance(control, PushButton):
+            control.setMinimumWidth(max(control.minimumWidth(), 96))
+        item = GroupWidget(QIcon(), setting_title(title), tr(caption or ""), control, parent=row)
+        item.iconWidget.hide()
+        item.hBoxLayout.setContentsMargins(20, 10, 20, 10)
+        item.titleLabel.setWordWrap(True)
+        item.contentLabel.setWordWrap(True)
+        layout.addWidget(item)
+        self.viewLayout.addWidget(row)
         return row
 
     def setTitle(self, title):
         self.card.setTitle(title)
         self.card.expandButton.setAccessibleName(title)
 
-    def setExpand(self, expanded):
+    def setExpand(self, expanded, *, animate=True):
         if self.isExpand == expanded:
             return
         self.isExpand = expanded
@@ -178,7 +211,7 @@ class ExpandSettingRow(QWidget):
             self.card.expandButton.setFocus()
         self.card.expandButton.setExpand(expanded)
         self.card.update()
-        self._sync_height(animate=True)
+        self._sync_height(animate=animate and self.isVisible())
 
     def _sync_height(self, animate):
         header = self.card.height()

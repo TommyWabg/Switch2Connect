@@ -2,14 +2,14 @@ from ..i18n import tr
 from ..widgets.changes import apply_change, apply_setting
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QGridLayout, QHBoxLayout, QStackedWidget
 from PySide6.QtCore import Qt
-from qfluentwidgets import ScrollArea, BodyLabel, PushButton, IndeterminateProgressRing, CaptionLabel, SubtitleLabel
+from qfluentwidgets import ScrollArea, BodyLabel, PushButton, PrimaryPushButton, SimpleCardWidget, IndeterminateProgressRing, CaptionLabel, SubtitleLabel
 from app_core.models import SlotInfo
 from .rumble.support import int_spin
 from ..widgets.common import SettingsGroup, SettingRow, Segments, FitImage, WarningSettingRow
 from ..widgets.player_card import PlayerCard, CARD_HEIGHT, _ASSETS
 from ..widgets.support import FluentSurface
 
-EMPTY_HEIGHT = 272
+EMPTY_HEIGHT = 280
 
 class DevicesPage(ScrollArea):
     def __init__(self, core, toast, parent=None):
@@ -23,17 +23,18 @@ class DevicesPage(ScrollArea):
         box = self.content.box
         self.controller_stack = QStackedWidget(self.content)
         self.controller_stack.setFixedHeight(EMPTY_HEIGHT)
-        self.empty = QWidget(self.controller_stack)
-        empty_box = QVBoxLayout(self.empty); empty_box.setContentsMargins(0, 8, 0, 8); empty_box.setSpacing(8)
+        self.empty = SimpleCardWidget(self.controller_stack)
+        empty_box = QVBoxLayout(self.empty); empty_box.setContentsMargins(24, 16, 24, 16); empty_box.setSpacing(8)
         empty_box.addStretch()
         # Classic's pre-rendered pairing hint (pair.svg uses clip paths QtSvg cannot draw).
         self.pair_image = FitImage(_ASSETS / "pairing_hint.png", self.empty)
-        self.pair_image.setFixedHeight(144)
+        self.pair_image.setFixedHeight(140)
         empty_box.addWidget(self.pair_image)
         empty_box.addWidget(SubtitleLabel(tr("No controllers connected"), self.empty), 0, Qt.AlignCenter)
         body = BodyLabel(tr("Press a button on a paired controller, or hold the sync button to pair a new one."), self.empty)
         body.setWordWrap(True)
         body.setAlignment(Qt.AlignCenter)
+        body.setTextColor("#5d5d5d", "#c8c8c8")
         empty_box.addWidget(body)
         self.connection_route = CaptionLabel("", self.empty)
         self.connection_route.setTextColor("#5d5d5d", "#c8c8c8")
@@ -46,7 +47,8 @@ class DevicesPage(ScrollArea):
         self._columns = 0
         self._arrange()
         output = SettingsGroup("Output", self.content); self.output_group = output; box.addWidget(output)
-        self.driver_action = PushButton(tr("Install"), output)
+        self.driver_action = PrimaryPushButton(tr("Install"), output)
+        self.driver_action.setMinimumWidth(96)
         self.attention = WarningSettingRow(self.driver_action, output)
         self.attention.hide()
         output.addRow(self.attention)
@@ -58,7 +60,7 @@ class DevicesPage(ScrollArea):
         self.driver = Segments(output)
         self.emulate = Segments(output)
         self.layout_control = Segments(output)
-        output.row("Driver", self.driver)
+        output.row("Driver", self.driver, "Virtual controller driver exposed to games.")
         output.row("Emulate as", self.emulate)
         output.row("Button layout", self.layout_control, "Match face-button positions to Xbox or Switch game prompts.")
         self.driver.currentItemChanged.connect(lambda val: apply_setting(self, core.drivers, "switch_driver", "driver_type", val, self._driver_state))
@@ -66,9 +68,9 @@ class DevicesPage(ScrollArea):
         self.layout_control.currentItemChanged.connect(lambda val: apply_setting(self, core.drivers, "set_layout", "abxy_mode", val, self._driver_state))
         auto = SettingsGroup("Auto disconnect", self.content); box.addWidget(auto)
         self.auto_mode = Segments(auto)
-        auto.row("Disconnect controllers", self.auto_mode)
+        auto.row("Disconnect controllers", self.auto_mode, "Automatically turn off idle or long-running controllers to save battery.")
         self.auto_mode.currentItemChanged.connect(lambda value: apply_setting(self, core.settings, "set_auto_disconnect_mode", "mode", value, self._settings_state.auto_disconnect))
-        duration = QWidget(auto); row = QHBoxLayout(duration); row.setContentsMargins(0, 0, 0, 0)
+        duration = QWidget(auto); row = QHBoxLayout(duration); row.setContentsMargins(0, 0, 0, 0); row.setSpacing(6)
         self.duration_spins = []
         for label in ("days", "hours", "minutes"):
             spin = int_spin(duration)

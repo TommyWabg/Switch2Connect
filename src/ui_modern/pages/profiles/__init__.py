@@ -4,7 +4,7 @@ from PySide6.QtWidgets import QWidget, QHBoxLayout, QButtonGroup
 from PySide6.QtGui import QAction
 from PySide6.QtCore import Qt
 from qfluentwidgets import (PushButton, PrimaryPushButton, TransparentPushButton, RadioButton, TransparentToolButton,
-                            FluentIcon, SwitchButton, RoundMenu, MessageBoxBase, MessageBox, LineEdit, BodyLabel, SubtitleLabel)
+                            FluentIcon, SwitchButton, RoundMenu, MessageBoxBase, MessageBox, LineEdit, BodyLabel, CaptionLabel, SubtitleLabel, SimpleCardWidget)
 from ...widgets.display import input_display
 from ...qt_bridge import call_core
 from ...widgets.common import SettingsGroup, Segments
@@ -23,24 +23,26 @@ class ProfilesPage(ServicePage):
         new_profile = PrimaryPushButton(FluentIcon.ADD, tr('New profile'), self.list)
         new_profile.clicked.connect(lambda: apply_change(self, core.profiles.add))
         self.list.heading.addWidget(new_profile)
-        for title, callback in [('Import', self.import_profiles), ('Export', self.export_profiles)]:
-            button = TransparentPushButton(tr(title), self.list)
+        for icon, title, callback in [(FluentIcon.DOWNLOAD, 'Import', self.import_profiles), (FluentIcon.SHARE, 'Export', self.export_profiles)]:
+            button = TransparentPushButton(icon, tr(title), self.list)
             button.clicked.connect(callback)
             self.list.heading.addWidget(button)
         self.apps = SettingsGroup('Assigned apps', self.content); self.box.addWidget(self.apps)
         self.add_app = TransparentPushButton(FluentIcon.ADD, tr('Add app…'), self.apps); self.apps.heading.addWidget(self.add_app)
         self.add_app.clicked.connect(lambda: self.choose_app())
+        self.apps_empty = self.apps.row('No assigned apps', None, 'Add an application to switch to this profile automatically when focused.')
+        self.apps_empty.hide()
         self.switching = SettingsGroup('Profile switching', self.content); self.box.addWidget(self.switching)
-        holder = QWidget(self.switching); line = QHBoxLayout(holder); line.setContentsMargins(0, 0, 0, 0)
+        holder = QWidget(self.switching); line = QHBoxLayout(holder); line.setContentsMargins(0, 0, 0, 0); line.setSpacing(6)
         self.trigger = PushButton(FluentIcon.EDIT, tr('Record combo…'), holder)
         self.clear_trigger = TransparentPushButton(tr('Clear'), holder)
         line.addWidget(self.trigger); line.addWidget(self.clear_trigger)
-        self.switching.row('Global combo trigger', holder)
+        self.switching.row('Global combo trigger', holder, 'Hold with a profile combo to switch profiles directly from your controller.')
         self.trigger.clicked.connect(lambda: self.record())
         self.clear_trigger.clicked.connect(lambda: apply_change(self, core.profiles.clear_profile_switching_combo_trigger,
             undo=lambda old=self.state.combo_trigger: apply_change(self, core.profiles.set_profile_switching_combo_trigger, old)))
         self.mode = Segments(self.switching)
-        self.switching.row('Change profile mode', self.mode)
+        self.switching.row('Change profile mode', self.mode, 'Auto switches immediately; Manual opens an on-screen selector to confirm.')
         self.mode.currentItemChanged.connect(lambda val: apply_change(self, core.profiles.set_change_profile_mode, val,
             undo=lambda old=self.state.change_profile_mode: apply_change(self, core.profiles.set_change_profile_mode, old)))
         self.box.addStretch(); self.bridge.profiles_changed.connect(self.apply_profiles)
@@ -51,18 +53,21 @@ class ProfilesPage(ServicePage):
         combos = dict(state.switching_combos)
         for name in state.names:
             if name not in self.profile_rows:
-                holder = QWidget(self.list); layout = QHBoxLayout(holder); layout.setContentsMargins(0, 0, 0, 0)
+                holder = QWidget(self.list); layout = QHBoxLayout(holder); layout.setContentsMargins(0, 0, 0, 0); layout.setSpacing(10)
                 include = SwitchButton(holder); include.setOnText(''); include.setOffText(''); include.setFocusPolicy(Qt.StrongFocus); include.setAccessibleName(tr('Include {name} in change list', name=name))
                 include.setToolTip(tr('Include in change list'))
                 menu = TransparentToolButton(FluentIcon.MORE, holder); menu.setAccessibleName(tr('Actions for {name}', name=name))
                 menu.setToolTip(menu.accessibleName())
-                layout.addWidget(BodyLabel(tr("Include in change list"), holder))
+                include_label = CaptionLabel(tr("Include in change list"), holder)
+                include_label.setTextColor("#606060", "#b0b0b0")
+                layout.addWidget(include_label)
                 for control in (include, menu): layout.addWidget(control)
                 row = self.list.row(name, holder, 'No switching combo')
                 select = RadioButton(name, row)
                 self.profile_selection.addButton(select)
                 row.textLayout.insertWidget(0, select)
                 row.textLayout.setAlignment(select, Qt.AlignLeft)
+                row.captionLabel.setContentsMargins(28, 0, 0, 0)
                 row.titleLabel.hide()
                 select.clicked.connect(lambda checked=False, n=name: self.select_profile(n))
                 include.checkedChanged.connect(lambda val, n=name: self.include(n, val))
@@ -81,17 +86,19 @@ class ProfilesPage(ServicePage):
         self.mode.sync(('Auto', 'Manual'), state.change_profile_mode)
         apps = dict(state.assigned_apps).get(state.active, ())
         self.apps.label.setText(tr('Assigned apps') + ' · ' + state.active)
+        self.apps_empty.setVisible(not apps)
         for index, (path, display) in enumerate(apps):
             if index not in self.app_rows:
-                holder = QWidget(self.apps); layout = QHBoxLayout(holder); layout.setContentsMargins(0, 0, 0, 0)
-                choose = PushButton(tr('Choose app…'), holder)
+                holder = QWidget(self.apps); layout = QHBoxLayout(holder); layout.setContentsMargins(0, 0, 0, 0); layout.setSpacing(6)
+                choose = PushButton(tr('Change…'), holder)
                 remove = TransparentToolButton(FluentIcon.DELETE, holder)
                 remove.setToolTip(tr('Remove')); remove.setAccessibleName(tr('Remove'))
                 layout.addWidget(choose); layout.addWidget(remove)
-                row = self.apps.row('', holder); self.app_rows[index] = row
+                row = self.apps.row('', holder, ' '); self.app_rows[index] = row
                 choose.clicked.connect(lambda checked=False, i=index: self.choose_app(i))
                 remove.clicked.connect(lambda checked=False, i=index: self.remove_app(i))
-            row = self.app_rows[index]; row.titleLabel.setText(display); row.titleLabel.setToolTip(path); row.show()
+            row = self.app_rows[index]; row.titleLabel.setText(display); row.titleLabel.setToolTip(path)
+            row.captionLabel.setText(path); row.captionLabel.setToolTip(path); row.captionLabel.setVisible(bool(path)); row.show()
         for index, row in self.app_rows.items(): row.setVisible(index < len(apps))
 
     def include(self, name, included):

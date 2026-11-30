@@ -4,7 +4,7 @@ from PySide6.QtGui import QAction, QIcon, QGuiApplication, QCursor
 from shiboken6 import isValid
 from PySide6.QtWidgets import QWidget, QHBoxLayout, QVBoxLayout, QSystemTrayIcon, QMenu
 from qfluentwidgets import (FluentWindow, FluentIcon, NavigationItemPosition, CaptionLabel, DotInfoBadge, InfoLevel,
-                           PushButton, TransparentDropDownPushButton, TransparentPushButton, CheckableMenu, MenuIndicatorType, InfoBar, InfoBarPosition, IndeterminateProgressRing)
+                           PushButton, TransparentDropDownPushButton, TransparentPushButton, CheckableMenu, MenuIndicatorType, InfoBar, InfoBarPosition, IndeterminateProgressRing, VerticalSeparator)
 from app_core import events
 from app_core.models import SettingsState
 from .qt_bridge import BusBridge, call_core
@@ -19,7 +19,9 @@ class MainWindow(FluentWindow):
     quit_requested = Signal(bool)
     def __init__(self, core, *, apply_priority=lambda policy: None):
         super().__init__()
-        self.navigationInterface.setExpandWidth(200)
+        self.navigationInterface.setExpandWidth(208)
+        self.navigationInterface.setMinimumExpandWidth(900)
+        self.navigationInterface.setReturnButtonVisible(False)
         self.core = core
         self.setWindowTitle("Switch 2 Connect"); self.resize(1100, 760); self.setMinimumSize(960, 640)
         self.setWindowIcon(QIcon(str(resource_path("resources/images/icon.ico"))))
@@ -31,31 +33,34 @@ class MainWindow(FluentWindow):
         status_group = QWidget(self.titleBar)
         status_layout = QHBoxLayout(status_group)
         status_layout.setContentsMargins(8, 0, 8, 0)
-        status_layout.setSpacing(8)
+        status_layout.setSpacing(6)
         self.status_dot = DotInfoBadge(status_group)
         self.status_dot.setFixedSize(8, 8)
         self.status = CaptionLabel(tr("Connecting…"), status_group)
         status_layout.addWidget(self.status_dot)
         status_layout.addWidget(self.status)
-        self.profile = TransparentDropDownPushButton(tr("Profile"), self.titleBar)
+        self.profile = TransparentDropDownPushButton(FluentIcon.TAG, tr("Profile"), self.titleBar)
         self.profile.setToolTip(tr("Profile"))
         self.task_indicator = IndeterminateProgressRing(self.titleBar); self.task_indicator.setFixedSize(18, 18); self.task_indicator.hide()
-        self.tray_button = TransparentPushButton(FluentIcon.HIDE, tr("Hide to tray"), self.titleBar)
+        self.tray_button = TransparentPushButton(FluentIcon.EMBED, tr("Hide to tray"), self.titleBar)
         self.tray_button.setToolTip(self.tray_button.text())
+        self.caption_separator = VerticalSeparator(self.titleBar)
+        self.caption_separator.setFixedHeight(16)
         # Share the caption buttons' row, which is shorter than the full title bar.
-        for index, widget in enumerate((status_group, self.profile, self.task_indicator, self.tray_button)):
+        for index, widget in enumerate((status_group, self.profile, self.task_indicator, self.tray_button, self.caption_separator)):
             self.titleBar.buttonLayout.insertWidget(index, widget, 0, Qt.AlignVCenter)
         self.profile.clicked.connect(self.profile_menu)
         self.tray_button.clicked.connect(self.hide_to_tray)
         self.devices = DevicesPage(core, self.toast, self)
         self.settings = SettingsPage(core, self.toast, lambda: self.quit_requested.emit(True), apply_priority, self, hide_to_tray=self.hide_to_tray)
         self.pages["devices"] = self.devices; self.pages["settings"] = self.settings
-        for name, icon in (("devices", FluentIcon.GAME), ("mapping", FluentIcon.EDIT), ("gyro", FluentIcon.SYNC),
-                           ("rumble", FluentIcon.VOLUME), ("profiles", FluentIcon.PEOPLE), ("settings", FluentIcon.SETTING)):
+        for name, icon in (("devices", FluentIcon.GAME), ("mapping", FluentIcon.EDIT), ("gyro", FluentIcon.ROTATE),
+                           ("rumble", FluentIcon.RINGER), ("profiles", FluentIcon.TAG), ("settings", FluentIcon.SETTING)):
             page = self.pages.get(name)
             if page is None:
                 page = QWidget(self); page.setObjectName(name); self.pages[name] = page
             self.addSubInterface(page, icon, tr(name.title()), position=NavigationItemPosition.BOTTOM if name in ("profiles", "settings") else NavigationItemPosition.TOP)
+        self.navigationInterface.expand(useAni=False)
         self.stackedWidget.currentChanged.connect(self._build_current)
         self.tray = QSystemTrayIcon(self.windowIcon(), self)
         self.tray.setToolTip("Switch 2 Connect")
