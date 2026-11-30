@@ -13,11 +13,11 @@ _BARS = {"high": 3, "medium": 2, "low": 1}
 
 
 class LedIndicator(QWidget):
-    """Four crisp Fluent LED pills matching the player's physical indicator lights."""
+    """Four crisp LED squares matching the Switch controller's physical indicator lights."""
     def __init__(self, parent=None):
         super().__init__(parent)
         self.states = (False, False, False, False)
-        self.setFixedSize(44, 10)
+        self.setFixedSize(42, 10)
         qconfig.themeChangedFinished.connect(self.update)
 
     def set_states(self, leds):
@@ -26,14 +26,13 @@ class LedIndicator(QWidget):
 
     def paintEvent(self, event):
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
         active = themeColor()
         inactive = QColor(255, 255, 255, 42) if isDarkTheme() else QColor(0, 0, 0, 32)
         for i, lit in enumerate(self.states):
-            rect = QRectF(i * 11 + 1, 2, 7, 6)
+            rect = QRectF(i * 11 + 1, 2, 6, 6)
             painter.setPen(Qt.NoPen)
             painter.setBrush(active if lit else inactive)
-            painter.drawRoundedRect(rect, 2.5, 2.5)
+            painter.drawRect(rect)
 
 
 class BatteryGlyph(QWidget):
