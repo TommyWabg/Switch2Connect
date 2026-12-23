@@ -113,7 +113,7 @@ SWITCH_BUTTONS = {
 }
 
 BACK_BUTTON_OPTIONS = [
-    "Default", "Custom", "In-app Gyro", "Gyro Lock", "DJG", "Mode Shift", "Calibration", "Task Manager", "Change Profile", "None", "Home", "Capture", "PrtSc", "On-Screen Keyboard", "Chat", "Mute", "Game Bar", "HDR Toggle", "Play/Pause", "Stop", "Next Track", "Previous Track", "Volume Up", "Volume Down", "Media Mute", "PS_L_Touch", "PS_R_Touch", "PS_C_Click", "PS_L_Click", "PS_R_Click",
+    "Default", "Custom", "In-app Gyro", "Gyro Lock", "DJG", "Mode Shift", "Calibration", "Task Manager", "Change Profile", "None", "Home", "Capture", "PrtSc", "On-Screen Keyboard", "Chat", "Mute", "Game Bar", "HDR Toggle", "Play/Pause", "Stop", "Next Track", "Previous Track", "Volume Up", "Volume Down", "Media Mute", "PS_L_Touch", "PS_R_Touch", "PS_C_Click", "PS_L_Click", "PS_R_Click", "PS_L_Click[Click]", "PS_R_Click[Click]",
     "A", "B", "X", "Y", "L", "R", "ZL", "ZR",
     "MINUS", "PLUS", "L_STK", "R_STK", "UP", "DOWN", "LEFT", "RIGHT", "GL", "GR",
     "m1 Left Click", "m2 Middle Click", "m3 Right Click", "m4 Backward", "m5 Forward",
@@ -159,6 +159,15 @@ BACK_BUTTON_CATEGORIES = [
     ]),
 ]
 
+# Trackpad L/R Click has a Hold/Click toggle beside the selector. The plain token is
+# Hold; these stored values are Click (a timed one-shot, see trackpad_click.py). They
+# are not popup options and not in SWITCH_BUTTONS.
+TRACKPAD_CLICK_MODE_BASE = {
+    "PS_L_Click[Click]": "PS_L_Click",
+    "PS_R_Click[Click]": "PS_R_Click",
+}
+TRACKPAD_CLICK_MODE_BY_BASE = {base: token for token, base in TRACKPAD_CLICK_MODE_BASE.items()}
+
 # PS Input tokens only make sense when emulating a PS4/PS5 controller. The Back
 # Button Option popup hides the PS Input group in every other Emu Mode, and
 # load_config turns any of these values stored under a non-PS category into
@@ -166,7 +175,7 @@ BACK_BUTTON_CATEGORIES = [
 PS_INPUT_BACK_BUTTON_TOKENS = frozenset(
     token for title, rows in BACK_BUTTON_CATEGORIES if title == "PS Input"
     for row in rows for token in row
-)
+) | frozenset(TRACKPAD_CLICK_MODE_BASE)
 PS_INPUT_SIMULATION_MODES = ("PS4", "PS5")
 NON_PS_MAPPING_CATEGORIES = ("xbox", "switch1", "switch2")
 
@@ -262,6 +271,7 @@ BACK_BUTTON_LABELS = {
 
 def back_button_label(token):
     """Friendly display label for a Back Button Option token (falls back to the token)."""
+    token = TRACKPAD_CLICK_MODE_BASE.get(token, token)
     return BACK_BUTTON_LABELS.get(token, token)
 
 JOYSTICK_OPTIONS = ["Default", "R Joystick", "L Joystick", "WASD", "KB Arrow Keys", "Mouse", "Scroll Wheel", "Custom"]
@@ -1284,11 +1294,25 @@ class Config:
             values.update(left=left, right=left if linked else right, linked=linked)
         return stored
 
+    def _profile_category_data(self, profile, category):
+        """The profile's live settings for `category`, created on first use.
+
+        The defaults are built only when the category is missing. Passing them
+        straight to setdefault() rebuilt and deep-copied the whole default mapping
+        on every call, and the input path calls this for every controller report.
+        """
+        missing = object()
+        category_data = profile.get(category, missing)
+        if category_data is missing:
+            category_data = profile.setdefault(
+                category, self.get_default_category_dict(category))
+        return category_data
+
     def get_joystick_deadzone_settings(self, profile_name=None, category=None):
         profile_name = profile_name or self.active_profile
         category = category or self.get_current_category()
         profile = self.profiles.setdefault(profile_name, {})
-        category_data = profile.setdefault(category, self.get_default_category_dict(category))
+        category_data = self._profile_category_data(profile, category)
         if not isinstance(category_data, dict):
             category_data = self.get_default_category_dict(category)
             profile[category] = category_data
@@ -1397,7 +1421,8 @@ class Config:
         side = "left" if side == "left" else "right"
         profile_name = profile_name or self.active_profile
         category = category or self.get_current_category()
-        category_data = self.profiles.setdefault(profile_name, {}).setdefault(category, self.get_default_category_dict(category))
+        category_data = self._profile_category_data(
+            self.profiles.setdefault(profile_name, {}), category)
         stored = category_data.get("joycon_ir_sensor")
         if not isinstance(stored, dict):
             stored = build_joycon_ir_sensor_defaults()
@@ -1417,7 +1442,7 @@ class Config:
         profile_name = profile_name or self.active_profile
         category = category or self.get_current_category()
         profile = self.profiles.setdefault(profile_name, {})
-        category_data = profile.setdefault(category, self.get_default_category_dict(category))
+        category_data = self._profile_category_data(profile, category)
         scoped = category_data.get(scope)
         if not isinstance(scoped, dict):
             if scope == MAPPING_SCOPE_IN_APP_GYRO_RSTICK:

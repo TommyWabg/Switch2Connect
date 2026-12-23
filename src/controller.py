@@ -135,7 +135,8 @@ def _fit_full_soft_iron_calibration(samples):
 # SWITCH2_IR_DIAGNOSTICS=0 before launch to silence it.
 _IR_SENSOR_DIAGNOSTICS = os.environ.get('SWITCH2_IR_DIAGNOSTICS', '0') != '0'
 import timer_resolution
-from config import IN_APP_GYRO_TOKEN, GYRO_ALWAYS_ACTIVE_KEY, CONFIG, SWITCH_BUTTONS, GYRO_LOCK_TOKEN, MODE_SHIFT_TOKEN, normalize_dampening_inputs, MOUSE_CLICK_BACK_BUTTON_TOKENS
+from config import IN_APP_GYRO_TOKEN, GYRO_ALWAYS_ACTIVE_KEY, CONFIG, SWITCH_BUTTONS, GYRO_LOCK_TOKEN, MODE_SHIFT_TOKEN, normalize_dampening_inputs, MOUSE_CLICK_BACK_BUTTON_TOKENS, TRACKPAD_CLICK_MODE_BASE
+from trackpad_click import TrackpadClickSequencer
 import power_saving
 power_saving.notify_mode_changed()
 from utils import (
@@ -278,7 +279,12 @@ _IMU_PROBE_REFERENCE_ROTATION = 360.0   # degrees the operator is asked to rotat
 #     USBIP   PS5    360 deg           16.384    | 9.8 m/s2         8192
 #     ViGEm   PS4    435-450 deg       16.271    | 10  m/s2         8000
 #     WinUHid PS4    450-460 deg       15.824    | 8.0 m/s2        10000
-#     WinUHid PS5    300 deg           19.661    | 9.8 m/s2        10000
+#     WinUHid PS5    300 deg           19.661    | 9.8 m/s2        10000   (old DLL)
+#
+# The WinUHid PS5 row was measured with an earlier WinUHidDevs.dll that advertised
+# +-10000.  The current DLL (built 2026-08-30) advertises +-8192 at speed 500, read from
+# feature report 0x05 of the live virtual pad on 2026-12-23.  With 20.0 every pad turned
+# 20 / 16.384 = 1.22x too fast, so that entry is now 8192 / 16.384, the same as USBIP.
 #
 # Pro 2 and Joy-Con 2 gave identical accel readings on every backend, as expected: the
 # target is a property of the host's assumption, not of the controller.
@@ -290,7 +296,7 @@ _IMU_PROBE_REFERENCE_ROTATION = 360.0   # degrees the operator is asked to rotat
 # driver (Ds4Pdo.cpp), whose source is not vendored here, so it could not be checked.
 #
 # The self-consistent model behind the rest of the numbers, for whoever extends this:
-#   - WinUHid advertises +-10000 in BOTH modes; USBIP advertises +-8192.
+#   - WinUHid advertises +-10000 in PS4 mode; WinUHid PS5 and USBIP advertise +-8192.
 #   - SDL's DS5 driver derives accel AND gyro from the advertised values.
 #   - SDL's DS4 driver derives accel from them but its gyro path effectively IGNORES
 #     them, which is why both PS4 backends land on 16.384 despite advertising
@@ -300,9 +306,9 @@ DS_MOTION_TARGET = {
     ("USBIP",     "PS5"):      (8192.0,  16.384),
     ("ViGEmBus",  "PS4"):      (8000.0,  16.384),
     ("WinUHid",   "PS4"):      (10000.0, 16.384),
-    ("WinUHid",   "PS5"):      (10000.0, 20.0),
+    ("WinUHid",   "PS5"):      (8192.0,  16.384),
 }
-# Used when driver_type is unknown; the 16.384 set is what three of four backends want.
+# Used when driver_type is unknown; 16.384 LSB/dps is what every backend wants.
 DS_MOTION_TARGET_DEFAULT = (8192.0, 16.384)
 
 
@@ -4373,7 +4379,6 @@ class Controller:
             "start": time.perf_counter(), "count": 0,
             "totals": [0.0, 0.0, 0.0, 0.0, 0.0],
         }
-        deadzone_cache = {"generation": None, "values": (0.03, 0.03)}
 
         def input_report_callback(sender, data):
             if getattr(self, 'suspended', False) or getattr(self, '_is_suspending', False):
@@ -4390,16 +4395,12 @@ class Controller:
                 logger.debug(f"[{time.strftime('%H:%M:%S')}] Controller {device_address} pid=0x{product_id:04x} pkt#{self._packet_count} raw[0:16]={to_hex(data[0:16])}")
 
             gc_trigger_calib = getattr(CONFIG, 'gc_trigger_calibration_data', {}).get(device_address, [36, 190, 240, 36, 190, 240])
-            settings_generation = int(getattr(CONFIG, "settings_generation", 0))
-            if deadzone_cache["generation"] != settings_generation:
-                deadzone_cache["values"] = (
-                    resolve_joystick_deadzone(product_id, "l_joystick"),
-                    resolve_joystick_deadzone(product_id, "r_joystick"),
-                )
-                deadzone_cache["generation"] = settings_generation
+            # Cached per pad; also notices an Emu Mode, driver or profile-table change.
+            deadzones = (self._joystick_deadzone("l_joystick"),
+                         self._joystick_deadzone("r_joystick"))
             inputData = ControllerInputData(
                 data, self.stick_calibration, self.second_stick_calibration,
-                product_id, gc_trigger_calib, deadzone_cache["values"])
+                product_id, gc_trigger_calib, deadzones)
             phase_t1 = time.perf_counter_ns() if input_phase_diagnostics else 0
 
             # Connection settle gate: right after (re)connection the controller can
@@ -5372,6 +5373,16 @@ class Controller:
                     if hasattr(self, 'physical_tap_held') and btn_id in self.physical_tap_held:
                         self.physical_tap_held.remove(btn_id)
                 
+                if isinstance(resolved, str) and resolved in TRACKPAD_CLICK_MODE_BASE:
+                    # Trackpad L/R Click in Click mode: a press edge starts a timed one-shot.
+                    if mapping_key.startswith(("l_joystick_", "r_joystick_")) and btn_id not in suppressed_btn_ids:
+                        is_pressed = self._joystick_direction_pressed(mapping_key, inputData)
+                    sequencer = self.__dict__.get("_trackpad_click_sequencer")
+                    if sequencer is None:
+                        sequencer = self._trackpad_click_sequencer = TrackpadClickSequencer()
+                    sequencer.update(btn_id, resolved, is_pressed, time.perf_counter())
+                    continue
+
                 if is_pressed and not (isinstance(resolved, str) and resolved.startswith("Custom")):
                     if resolved in ("Gyro", "In-app Gyro"): pass # Handled in pre-pass
                     elif resolved == "DJG": trigger_djg = True
@@ -5395,6 +5406,14 @@ class Controller:
                     elif resolved in SWITCH_BUTTONS:
                         inputData.buttons |= SWITCH_BUTTONS[resolved]
                         inputData.custom_buttons_mask |= SWITCH_BUTTONS[resolved]
+
+            # Running Trackpad Click sequences finish on their own clock, whatever the
+            # button or its mapping does meanwhile.
+            trackpad_click_sequencer = self.__dict__.get("_trackpad_click_sequencer")
+            if trackpad_click_sequencer is not None:
+                trackpad_click_bits = trackpad_click_sequencer.buttons(time.perf_counter())
+                inputData.buttons |= trackpad_click_bits
+                inputData.custom_buttons_mask |= trackpad_click_bits
 
             # In-app Gyro Lock state for this report (Hold = while held, Tap = toggled).
             self.gyro_lock_active = gyro_lock_hold_pressed or getattr(self, "_gyro_lock_toggle", False)
@@ -6319,14 +6338,24 @@ class Controller:
         # settings_generation caching pattern used by _get_gyro_config_snapshot.
         generation = int(getattr(CONFIG, "settings_generation", 0))
         dyn_scope = self._in_app_gyro_mapping_scope() if self.is_joycon() else None
+        # These settings are stored per (profile, Emu Mode), and the GUI can switch the
+        # mode without moving settings_generation.
+        mode_key = (getattr(CONFIG, "active_profile", None),
+                    getattr(CONFIG, "simulation_mode", None),
+                    getattr(CONFIG, "driver_type", None))
+        profiles = getattr(CONFIG, "profiles", None)
         snap = getattr(self, "_ir_sensor_snapshot", None)
         if (snap is not None
                 and generation == getattr(self, "_ir_sensor_snapshot_generation", -1)
+                and snap.get("mode_key") == mode_key
+                and snap.get("profiles") is profiles
                 and snap.get("side") == side
                 and snap.get("dyn_scope") == dyn_scope):
             return snap
         snap = {
             "generation": generation,
+            "mode_key": mode_key,
+            "profiles": profiles,
             "side": side,
             "dyn_scope": dyn_scope,
             # Live references into CONFIG; the hot path only reads them.
@@ -7624,7 +7653,37 @@ class Controller:
         return hold_tokens, tap_tokens_by_direction
 
     def _joystick_deadzone(self, key):
-        return resolve_joystick_deadzone(getattr(getattr(self, "controller_info", None), "product_id", 0), key)
+        product_id = getattr(getattr(self, "controller_info", None), "product_id", 0)
+        # Resolved once per settings change. The profile and Emu Mode are part of the
+        # key because the GUI can switch the mode without moving settings_generation.
+        # The key is read before the value, so a concurrent change is never cached
+        # under the new generation.
+        cache_key = (int(getattr(CONFIG, "settings_generation", 0)), id(CONFIG),
+                     getattr(CONFIG, "active_profile", None),
+                     getattr(CONFIG, "simulation_mode", None),
+                     getattr(CONFIG, "driver_type", None), product_id)
+        # load_config() replaces the profile table without moving the generation.
+        profiles = getattr(CONFIG, "profiles", None)
+        cache = getattr(self, "_joystick_deadzone_cache", None)
+        if cache is None or cache[0] != cache_key or cache[1] is not profiles:
+            cache = (cache_key, profiles, {})
+            self._joystick_deadzone_cache = cache
+        values = cache[2]
+        if key not in values:
+            values[key] = resolve_joystick_deadzone(product_id, key)
+        return values[key]
+
+    def _joystick_direction_pressed(self, mapping_key, inputData):
+        """Whether a "<stick>_joystick_<direction>" mapping is pushed, in the user's
+        orientation (same Horizontal rotation as _apply_shared_joystick_mapping)."""
+        key, direction = mapping_key.rsplit("_", 1)
+        x, y = inputData.left_stick if key == "l_joystick" else inputData.right_stick
+        if getattr(self, "hold_mode", "Vertical") == "Horizontal":
+            if key == "l_joystick" and self.is_joycon_left():
+                x, y = -y, x
+            elif key == "r_joystick" and self.is_joycon_right():
+                x, y = y, -x
+        return direction in self._stick_sector_directions((x, y), key)
 
     def _stick_sector_directions(self, stick, key="l_joystick"):
         directions, _ = self._stick_sector_state(stick, self._joystick_deadzone(key))

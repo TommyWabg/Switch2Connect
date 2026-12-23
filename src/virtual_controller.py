@@ -614,7 +614,10 @@ class VirtualController:
         # frozen at its last value until the rumble stopped. Producers now only
         # leave the newest frame in a slot and return.
         self._submit_lock = threading.Lock()
-        self._submit_pending = None      # (..., buttonsConfig, virtual-device generation)
+        # Newest unsubmitted frame per slot, oldest first: one slot in all, or one per
+        # Joy-Con for a merged pair. None when nothing is waiting.
+        # Each frame is (..., buttonsConfig, virtual-device generation).
+        self._submit_pending = None
         self._submit_sticky_buttons = 0  # presses from frames superseded before submit
         self._submit_wake = threading.Event()
         self._submit_stop = False
@@ -1230,15 +1233,24 @@ class VirtualController:
             inputData = copy.copy(inputData)
             inputData.gyroscope = (0.0, 0.0, 0.0)
             inputData.accelerometer = (0.0, 0.0, 0.0)
+        # Stick and motion data of a merged pair are combined when a frame is
+        # submitted, so a frame may only replace an older one of the same Joy-Con.
+        # With a single slot, one side's report discarded the other side's newest state.
+        slot = id(controller) if getattr(self, "_is_merged_pair", False) else None
         with self._submit_lock:
-            if self._submit_pending is not None:
+            pending = self._submit_pending
+            if pending is None:
+                pending = self._submit_pending = {}
+            previous_frame = pending.pop(slot, None)
+            if previous_frame is not None:
                 # The previous frame never reached the driver. Carry its presses
                 # forward so a button tapped and released between two submits is
                 # still delivered once, instead of vanishing.
-                self._submit_sticky_buttons |= self._submit_pending[1]
+                self._submit_sticky_buttons |= previous_frame[1]
                 self._submit_superseded_count = getattr(
                     self, "_submit_superseded_count", 0) + 1
-            self._submit_pending = (
+            # pop() + insert keeps the slots in publish order.
+            pending[slot] = (
                 inputData, buttons, controller, buttonsConfig,
                 self._virtual_device_generation)
         if self._submit_thread is None or not self._submit_thread.is_alive():
@@ -1278,15 +1290,21 @@ class VirtualController:
                     sticky = self._submit_sticky_buttons
                     self._submit_pending = None
                     self._submit_sticky_buttons = 0
-                if pending is None:
+                if not pending:
                     break
-                inputData, buttons, controller, buttonsConfig, generation = pending
-                try:
-                    self._run_input_submit(
-                        inputData, buttons | sticky, controller, buttonsConfig,
-                        generation)
-                except Exception:
-                    logger.exception("Virtual input submit failed")
+                frames = tuple(pending.values())
+                # The frames of one batch are submitted back to back. A press that is in
+                # any of them is held through the whole batch; otherwise a tap could be
+                # overwritten before the virtual pad's next USB report.
+                held = sticky
+                for frame in frames:
+                    held |= frame[1]
+                for inputData, _buttons, controller, buttonsConfig, generation in frames:
+                    try:
+                        self._run_input_submit(
+                            inputData, held, controller, buttonsConfig, generation)
+                    except Exception:
+                        logger.exception("Virtual input submit failed")
 
     def _run_input_submit(self, inputData, buttons, controller, buttonsConfig,
                           generation=None):
@@ -3471,7 +3489,10 @@ class VirtualController:
         if self.driver_type == "USBIP":
             if hasattr(self, 'usbip_server_pro') and self.usbip_server_pro:
                 state = self._build_switch1_report(inputData, buttons, controller, device_type="Pro")
-                self.usbip_server_pro.update_state(state)
+                # None: held back until 15 ms of motion is collected (Eden/yuzu only).
+                state = self.usbip_server_pro.pace_direct_report(state)
+                if state is not None:
+                    self.usbip_server_pro.update_state(state)
                 return True
         return False
 
@@ -3529,8 +3550,12 @@ class VirtualController:
 
             is_touching = capt or tpad_l or tpad_r or tpad_c
 
-            if is_touching:
+            # Physical click only for CAPT and PS_C_Click, same rule as PS5; a plain
+            # L/R touch must not click.
+            if capt or tpad_c:
                 report.bSpecial |= DS4_SPECIAL_BUTTONS.DS4_SPECIAL_BUTTON_TOUCHPAD
+
+            if is_touching:
                 if not getattr(self, 'was_touching', False):
                     self.touch_tracking_id = (getattr(self, 'touch_tracking_id', 0) + 1) & 0x7F
                 report.sCurrentTouch.bIsUpTrackingNum1 = self.touch_tracking_id

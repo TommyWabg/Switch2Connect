@@ -54,7 +54,7 @@ from discoverer import (
     request_wired_rescan,
     set_wired_auto_scan_enabled,
 )
-from config import get_resource, CONFIG, BACK_BUTTON_OPTIONS, JOYSTICK_OPTIONS, SWITCH_BUTTONS, get_driver_path, GYRO_LOCK_TOKEN, GYRO_LOCK_LABEL, MODE_SHIFT_TOKEN, MODE_SHIFT_LABEL, IN_APP_GYRO_TOKEN, IN_APP_GYRO_LABEL, GYRO_ALWAYS_ACTIVE_KEY, _YamlLoader, _YamlDumper, SWITCH_INPUT_DAMPENING_OPTIONS, MOUSE_CLICK_BACK_BUTTON_TOKENS, back_button_label, normalize_dampening_inputs, packaged_winuhid_available, refresh_packaged_winuhid_capability, confirm_packaged_winuhid_capability
+from config import get_resource, CONFIG, BACK_BUTTON_OPTIONS, JOYSTICK_OPTIONS, SWITCH_BUTTONS, get_driver_path, GYRO_LOCK_TOKEN, GYRO_LOCK_LABEL, MODE_SHIFT_TOKEN, MODE_SHIFT_LABEL, IN_APP_GYRO_TOKEN, IN_APP_GYRO_LABEL, GYRO_ALWAYS_ACTIVE_KEY, _YamlLoader, _YamlDumper, SWITCH_INPUT_DAMPENING_OPTIONS, MOUSE_CLICK_BACK_BUTTON_TOKENS, TRACKPAD_CLICK_MODE_BASE, TRACKPAD_CLICK_MODE_BY_BASE, back_button_label, normalize_dampening_inputs, packaged_winuhid_available, refresh_packaged_winuhid_capability, confirm_packaged_winuhid_capability
 from cemuhook_udp import cemuhook_server
 from virtual_controller import VirtualController
 from discoverer import split_controller, merge_controllers, VIRTUAL_CONTROLLERS
@@ -97,7 +97,7 @@ print("This program comes with ABSOLUTELY NO WARRANTY; for details type `show w'
 print("This is free software, and you are welcome to redistribute it")
 print("under certain conditions; type `show c' for details.")
 
-APP_VERSION = "v3.5"
+APP_VERSION = "v4.0"
 MAG_TESTER_BUILD_ENABLED = mag_tester_build_enabled()
 
 def _set_current_thread_priority(level):
@@ -723,7 +723,7 @@ def format_input_display(text):
         elif token.startswith("BTN_"):
             parts.append(token[4:])
         else:
-            parts.append(token)
+            parts.append(TRACKPAD_CLICK_MODE_BASE.get(token, token))
     return "+".join(parts)
 
 
@@ -1311,8 +1311,9 @@ class BackButtonSelector(tk.Button):
     code relies on: get()/set() plus a <<ComboboxSelected>> event fired when the user
     picks an option, so on_combo_selected and the refresh paths keep working unchanged."""
 
-    def __init__(self, parent, gui, font=None, auto_fit=True, display_overrides=None):
+    def __init__(self, parent, gui, font=None, auto_fit=True, display_overrides=None, reset_value="Default"):
         self._gui = gui
+        self._reset_value = reset_value
         self._value = "Default"
         self._font = font or scale_font(("Arial", 11, "bold"))
         self._auto_fit = auto_fit
@@ -1336,12 +1337,69 @@ class BackButtonSelector(tk.Button):
             activeforeground="white",
             command=self._open_popup,
         )
+        self._normal_pady = self.cget("pady")
+        # Trackpad L/R Click is shown like a Mode Shift mapping:
+        # [Hold/Click] [Trackpad L/R Click] [X]. Both buttons stay hidden otherwise.
+        # Meanwhile the selector itself is only a label: X is the way back to the options.
+        self._button_bindtags = self.bindtags()
+        self._label_bindtags = tuple(t for t in self._button_bindtags if t != "Button")
+        self.click_mode_btn = tk.Button(parent, text="Hold", bg=button_gray, fg="white",
+                                        font=scale_font(("Arial", 9, "bold")), bd=0, relief=tk.FLAT,
+                                        command=self._toggle_click_mode, width=4)
+        self.click_close_btn = tk.Button(parent, text="X", bg="#ff4444", fg="white",
+                                         font=scale_font(("Arial", 10, "bold")), bd=0, relief=tk.FLAT,
+                                         command=self._close_click_mapping)
+
+    def _is_trackpad_click(self):
+        return self._value in TRACKPAD_CLICK_MODE_BASE or self._value in TRACKPAD_CLICK_MODE_BY_BASE
+
+    def _toggle_click_mode(self):
+        value = TRACKPAD_CLICK_MODE_BY_BASE.get(self._value) or TRACKPAD_CLICK_MODE_BASE.get(self._value)
+        if value is not None:
+            self._commit_value(value)
+
+    def _close_click_mapping(self):
+        self._commit_value(self._reset_value)
+        # The X is hidden now; keep the controller-navigation outline on the selector.
+        outline = getattr(self._gui, "focus_outline", None)
+        if getattr(outline, "target_widget", None) == self.click_close_btn:
+            try:
+                outline.update(self)
+            except tk.TclError:
+                pass
+
+    def _sync_click_mode_btn(self):
+        if not self._is_trackpad_click():
+            self.click_mode_btn.pack_forget()
+            self.click_close_btn.pack_forget()
+            self.config(pady=self._normal_pady)
+            self.bindtags(self._button_bindtags)
+            return
+        self.config(pady=0, state=tk.NORMAL)  # pady: same row height as a Mode Shift mapping
+        self.bindtags(self._label_bindtags)  # no press effect or keyboard activation
+        self.click_mode_btn.config(text="Click" if self._value in TRACKPAD_CLICK_MODE_BASE else "Hold")
+        # Both must precede the selector in the packing order: in fixed-size cells the
+        # selector expands and would leave no room for anything packed after it.
+        order = {"before": self} if self.winfo_manager() == "pack" else {}
+        gap = int(2 * scaling_factor)
+        self.click_mode_btn.pack(side=tk.LEFT, fill=tk.Y, padx=(0, gap), **order)
+        self.click_close_btn.pack(side=tk.RIGHT, fill=tk.Y, padx=(gap, 0), **order)
+
+    def click_mode_width(self):
+        """Width needed for [Hold/Click] + the full label + [X]; 0 when they are hidden."""
+        if not self._is_trackpad_click():
+            return 0
+        return (self._fnt.measure(self.display_label(self._value)) + int(14 * scaling_factor)
+                + self.click_mode_btn.winfo_reqwidth() + self.click_close_btn.winfo_reqwidth()
+                + 2 * int(2 * scaling_factor))
 
     def _fit_chars(self, label):
         # Smallest character-unit width whose button is at least as wide as the label.
         return -(-self._fnt.measure(label) // self._char_px)
 
     def _open_popup(self):
+        if self._is_trackpad_click():
+            return  # controller navigation still calls invoke()
         self._gui.open_back_button_popup(self)
 
     def get(self):
@@ -1357,8 +1415,12 @@ class BackButtonSelector(tk.Button):
             self.config(text=label, width=max(self._min_chars, self._fit_chars(label)))
         else:
             self.config(text=label)
+        self._sync_click_mode_btn()
 
     def select_value(self, value):
+        self._commit_value(value)
+
+    def _commit_value(self, value):
         # Picking an option in the popup updates the value and fires the same event the
         # old combobox fired, so on_combo_selected runs the existing selection logic.
         self.set(value)
@@ -9571,7 +9633,7 @@ bg_color=panel_bg, widths=[8, 10])
             if fixed_size is not None:
                 combo.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
             else:
-                combo.pack(side=tk.LEFT)
+                combo.pack(side=tk.LEFT, fill=tk.Y)
 
         def sync_joystick_direction(value):
             base_key, sep, direction = key.rpartition("_")
@@ -9590,6 +9652,7 @@ bg_color=panel_bg, widths=[8, 10])
             self,
             font=scale_font(("Arial", 10 if fixed_size is not None else 11, "bold")),
             auto_fit=fixed_size is None,
+            reset_value="None" if is_in_app_simul else "Default",
         )
 
         custom_frame = tk.Frame(container, bg=parent_bg)
@@ -10136,6 +10199,8 @@ bg_color=panel_bg, widths=[8, 10])
                             and isinstance(current_value, str)
                             and current_value.startswith("Custom")):
                         required = max(required, simul_custom_frame.winfo_reqwidth() + int(2 * scaling_factor))
+                    elif not force_base and simul_combo is not None:
+                        required = max(required, simul_combo.click_mode_width())
                 except Exception:
                     return
                 if required == simul_control_width:
@@ -13268,7 +13333,8 @@ bg_color=panel_bg, widths=[8, 10])
         holder.pack(side=tk.LEFT)
         holder.pack_propagate(False)
         selector = BackButtonSelector(holder, self, font=control_font, auto_fit=False,
-                                      display_overrides={"Default": "Default (IR Mouse)"})
+                                      display_overrides={"Default": "Default (IR Mouse)"},
+                                      reset_value="None")
         selector.config(width=14)
 
         def canonical(value):
@@ -13381,6 +13447,9 @@ bg_color=panel_bg, widths=[8, 10])
             action_btn.select_value = select_function_popup_value
             is_compound = isinstance(value, str) and value.startswith("Custom")
             active_width = compound_width if is_compound else control_width
+            if not is_compound and value not in ("Default", "Change Profile"):
+                selector.set(value)
+                active_width = max(active_width, selector.click_mode_width())
             function_cell.config(width=active_width, height=control_height)
             holder.config(width=active_width, height=control_height)
             popup.update_idletasks()
@@ -13976,7 +14045,7 @@ bg_color=panel_bg, widths=[8, 10])
                         if mode_var and mode_btn:
                             mode_var.set("Hold")
                             mode_btn.config(text="Hold")
-                        combo.pack(side=tk.LEFT)
+                        combo.pack(side=tk.LEFT, fill=tk.Y)
 
         for mapping_scope in (None, "in_app_gyro_mode_mappings"):
             suffix = self._mapping_scope_suffix(mapping_scope)

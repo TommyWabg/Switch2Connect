@@ -80,7 +80,7 @@ STARTUP_STATUS_WAKE_DELAY_SECONDS = 0.5
 STARTUP_STATUS_READ_WINDOW_SECONDS = 0.5
 
 ESP32S3_LABEL = "ESP32-S3 CDC"
-APP_FIRMWARE_VERSION = "3.4"
+APP_FIRMWARE_VERSION = "4.0"
 EXPECTED_FIRMWARE_PROFILE = "tinyusb_direct"
 EXPECTED_FIRMWARE_BUILD = "cdc_bridge_3"
 MAX_ESP32S3_CHANNELS = 8
@@ -956,7 +956,8 @@ class ESP32S3SerialClient:
             backlog = self._link_diag_backlog_max
             self._link_diag_backlog_max = 0
             self._link_diag_t0 = now
-        if parts:
+        # Periodic statistics are for diagnosis only (RUN ESP32 DEBUG.bat sets DEBUG).
+        if parts and logger.isEnabledFor(logging.DEBUG):
             try:
                 mode = "%s/%s" % (getattr(CONFIG, "simulation_mode", "?"),
                                   getattr(CONFIG, "rumble_mode", "?"))
@@ -2035,12 +2036,17 @@ def get_flash_log_path():
         pass
     return os.path.join(base, "esp32_flash.log")
 
+# Start the flash log again above this size; it is appended to on every flash.
+FLASH_LOG_MAX_BYTES = 256 * 1024
+
 def flash_log(message):
     """Append a line to the ESP32-S3 flash log so the actual esptool output can be
     inspected after a failure (the GUI error dialog hides esptool's detail, and
     there is no console in the windowed/MSIX build). Best-effort; never raises."""
     try:
-        with open(get_flash_log_path(), "a", encoding="utf-8") as f:
+        path = get_flash_log_path()
+        full = os.path.exists(path) and os.path.getsize(path) > FLASH_LOG_MAX_BYTES
+        with open(path, "w" if full else "a", encoding="utf-8") as f:
             f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {message}\n")
     except Exception:
         pass

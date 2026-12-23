@@ -63,9 +63,12 @@ def main(argv=None):
             "Switch 2 Connect",
         )
         os.makedirs(log_dir, exist_ok=True)
+        # Start the file again when it has grown past 512 KB; otherwise append.
+        log_path = os.path.join(log_dir, "dualsense_server.log")
+        full = os.path.exists(log_path) and os.path.getsize(log_path) > 512 * 1024
         log_handlers.append(
             logging.FileHandler(
-                os.path.join(log_dir, "dualsense_server.log"), encoding="utf-8"
+                log_path, mode="w" if full else "a", encoding="utf-8"
             )
         )
     except Exception:

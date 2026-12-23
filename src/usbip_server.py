@@ -1037,6 +1037,16 @@ EDEN_DIRECT_SUBCMD = 0x41
 EDEN_ASSUMED_REPORT_DT = 0.015
 EDEN_MAX_REPORT_DT = 0.1
 SWITCH1_IMU_FRAME_OFFSETS = (13, 25, 37)
+# Rescaling keeps the integrated angle right but shows games dt/15 ms of the real angular
+# rate (1/3 at 5 ms).  Links clearly faster than 15 ms therefore get one report per 15 ms
+# of motion, unscaled; 15 ms links keep the rescale.  Two limits, so it does not flip.
+EDEN_PACE_BELOW_DT = 0.012
+EDEN_RESCALE_ABOVE_DT = 0.0135
+EDEN_PACE_DT_SMOOTHING = 0.1
+
+
+class PacedReport(bytes):
+    """A 0x30 report that already holds exactly 15 ms of motion: never rescale it."""
 
 
 def scale_switch1_gyro(report, factor):
@@ -1064,6 +1074,9 @@ class USBIPJoyConServer(USBIPServer):
         self._eden_direct = False
         self._last_motion_report_t = None
         self._eden_watch = None
+        self._pace_lock = threading.Lock()
+        self._held_paced = False
+        self._reset_pacing()
         
         # Subcommand reply queue
         self.subcmd_reply_queue = queue.Queue(maxsize=4)
@@ -1096,10 +1109,12 @@ class USBIPJoyConServer(USBIPServer):
         only the gyro).  Combined with the build-side 66.7 Hz gyro rate-limit, the host
         integrates exactly the native gyro rate regardless of poll rate.  Pro is unchanged.
         """
-        full = bytes(state_bytes)
+        paced = isinstance(state_bytes, PacedReport)
+        full = state_bytes if paced else bytes(state_bytes)
         held = full
         with self.lock:
             self.last_state = bytearray(held)
+            self._held_paced = paced
         try:
             if self.input_queue.full():
                 self.input_queue.get_nowait()
@@ -1130,6 +1145,7 @@ class USBIPJoyConServer(USBIPServer):
         self._eden_direct = True
         if self.device_type != "Pro" or not first:
             return
+        self._reset_pacing()
         logger.info("Pro: SetIMUSensitivity (0x41) received (Eden/yuzu-style direct driver), "
                     "gyro rescaled to its fixed 15 ms per report")
         try:
@@ -1149,12 +1165,74 @@ class USBIPJoyConServer(USBIPServer):
         if self._eden_direct and reason:
             logger.info("Pro: %s -> 15 ms motion compensation off", reason)
         self._eden_direct = False
+        self._reset_pacing()
 
     def _on_eden_owner_gone(self, reason, watch):
         if watch is self._eden_watch:
             self._stop_eden_direct(reason)
 
-    def _apply_eden_motion_timing(self, reply_data):
+    def _reset_pacing(self):
+        with self._pace_lock:
+            self._pace_last_t = None
+            self._pace_dt = EDEN_ASSUMED_REPORT_DT
+            self._pacing = False
+            self._pace_time = 0.0
+            self._pace_gyro = [0.0, 0.0, 0.0]
+            self._pace_buttons = [0, 0, 0]
+
+    def pace_direct_report(self, state):
+        """Pro + Eden direct driver on a fast link: one report per 15 ms of motion.
+
+        Returns the report to send, or None while motion is still being collected.
+        Without the direct driver the report comes back untouched.
+        """
+        if self.device_type != "Pro" or not self._eden_direct:
+            return state
+        now = time.perf_counter()
+        with self._pace_lock:
+            last, self._pace_last_t = self._pace_last_t, now
+            dt = None if last is None else now - last
+            if dt is None or not 0.0 <= dt <= EDEN_MAX_REPORT_DT:
+                # First report or a gap: measure the interval again, rescale meanwhile.
+                self._pacing = False
+                self._pace_dt = EDEN_ASSUMED_REPORT_DT
+            else:
+                self._pace_dt += EDEN_PACE_DT_SMOOTHING * (dt - self._pace_dt)
+                limit = EDEN_RESCALE_ABOVE_DT if self._pacing else EDEN_PACE_BELOW_DT
+                self._pacing = self._pace_dt < limit
+
+            # A button pressed in a held-back report stays pressed in the next one sent.
+            held_buttons = self._pace_buttons
+            buttons = [held_buttons[i] | state[3 + i] for i in range(3)]
+            if not self._pacing:
+                self._pace_time = 0.0
+                self._pace_gyro = [0.0, 0.0, 0.0]
+                self._pace_buttons = [0, 0, 0]
+                if any(held_buttons):
+                    state = bytearray(state)
+                    state[3:6] = bytes(buttons)
+                return state
+
+            newest = struct.unpack_from('<3h', state, SWITCH1_IMU_FRAME_OFFSETS[-1] + 6)
+            self._pace_time += dt
+            for i in range(3):
+                self._pace_gyro[i] += newest[i] * dt
+            if self._pace_time < EDEN_ASSUMED_REPORT_DT - 1e-6:
+                self._pace_buttons = buttons
+                return None
+            # Mean rate over the collected time; what exceeds 15 ms stays for the next one.
+            rate = [g / self._pace_time for g in self._pace_gyro]
+            self._pace_time = max(0.0, self._pace_time - EDEN_ASSUMED_REPORT_DT)
+            self._pace_gyro = [r * self._pace_time for r in rate]
+            self._pace_buttons = [0, 0, 0]
+        out = bytearray(state)
+        out[3:6] = bytes(buttons)
+        gyro = [max(-32768, min(32767, int(round(r)))) for r in rate]
+        for off in SWITCH1_IMU_FRAME_OFFSETS:
+            struct.pack_into('<3h', out, off + 6, *gyro)
+        return PacedReport(out)
+
+    def _apply_eden_motion_timing(self, reply_data, paced=False):
         """Pro + Eden direct driver: rescale gyro so that Eden's fixed 15 ms per report
         integrates the real elapsed time.  Buttons, sticks, accel and report rate are
         unchanged, and nothing happens for SDL (which never sends 0x41)."""
@@ -1163,7 +1241,7 @@ class USBIPJoyConServer(USBIPServer):
         now = time.perf_counter()
         last = self._last_motion_report_t
         self._last_motion_report_t = now
-        if not self._eden_direct:
+        if not self._eden_direct or paced:
             return reply_data
         dt = EDEN_ASSUMED_REPORT_DT if last is None else min(max(now - last, 0.0), EDEN_MAX_REPORT_DT)
         return bytes(scale_switch1_gyro(bytearray(reply_data), dt / EDEN_ASSUMED_REPORT_DT))
@@ -1273,10 +1351,12 @@ class USBIPJoyConServer(USBIPServer):
             try:
                 reply_data = self.subcmd_reply_queue.get_nowait()
             except queue.Empty:
+                paced = False
                 try:
                     # Wait for actual new input. USBIP handles pending IN URBs naturally.
                     # This enforces the exact 15ms emission rate from virtual_controller.
                     reply_data_bytes = self.input_queue.get(timeout=0.1)
+                    paced = isinstance(reply_data_bytes, PacedReport)
                     reply_data = bytearray(reply_data_bytes)
                     if len(reply_data) > 0 and reply_data[0] == 0x30:
                         self._stamp_timer_byte(reply_data)
@@ -1286,7 +1366,8 @@ class USBIPJoyConServer(USBIPServer):
                         if self.last_state[0] == 0x30:
                             self._stamp_timer_byte(self.last_state)
                         reply_data = bytes(self.last_state)
-                reply_data = self._apply_eden_motion_timing(reply_data)
+                        paced = self._held_paced
+                reply_data = self._apply_eden_motion_timing(reply_data, paced)
         else:
             status = -1
             
