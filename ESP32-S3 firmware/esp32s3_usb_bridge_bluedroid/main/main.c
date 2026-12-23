@@ -35,6 +35,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "esp_idf_version.h"
 #include "esp_log.h"
 #include "nvs_flash.h"
 #include "freertos/FreeRTOS.h"
@@ -55,13 +56,48 @@
 
 static const char *TAG = "S3_BLUEDROID";
 
-#define APP_FIRMWARE_VERSION      "3.4"
+#define APP_FIRMWARE_VERSION      "4.0"
 #define EXPECTED_FIRMWARE_PROFILE "tinyusb_direct"
 #define EXPECTED_FIRMWARE_BUILD   "cdc_bridge_3"
 #define CDC_LINE_STATE_DTR        0x01
 #define NINTENDO_COMPANY_ID       0x0553
 #define MAX_CH                    8     // one GATTC app per channel
 #define REPORT_SIZE               64
+
+// --- 5 ms (200 Hz) connection interval, the rate the Switch 2 console itself uses ---
+// 5 ms is below the 7.5 ms Bluetooth spec minimum, so it needs an ESP-IDF whose S3
+// controller has CONFIG_BT_CTRL_BLE_MIN_CONN_INTERVAL_ENABLE (v5.5.5 or later).
+// One or two links use 5 ms, three use 7.5 ms, four use 10 ms (see multi_poll), more 15 ms.  A link that
+// refuses the short interval, or gains nothing from it, goes back to a longer one.
+#define ITVL_NORMAL               6     // 7.5 ms
+#define ITVL_FAST                 4     // 5 ms
+#define ITVL_FOUR                 8     // 10 ms, for four links
+#define ITVL_LONG                 12    // 15 ms
+#define ITVL_STEP                 24    // 30 ms, only for a moment on the way to or from 10 ms
+// How many simultaneous links may run at 5 ms.  With more links than this, all of them
+// use the 7.5 / 15 ms policy in reconcile_intervals().
+#ifndef FAST_MAX_LINKS
+#define FAST_MAX_LINKS            2
+#endif
+#if CONFIG_BT_CTRL_BLE_MIN_CONN_INTERVAL_ENABLE
+#define FAST_SUPPORTED            1
+#else
+#define FAST_SUPPORTED            0
+#warning "This ESP-IDF cannot go below 7.5 ms; the 5 ms interval is disabled (needs v5.5.5+)"
+#endif
+#define FAST_SETTLE_MS            3000  // quiet time after any connect/disconnect
+#define FAST_WINDOW_MS            2000  // input-rate measuring window
+#define FAST_MIN_HZ               150   // below this, 5 ms is no better than 7.5 ms (133 Hz)
+#define FAST_SETUP_MS             10000 // a slot not ready this long after its request is ignored
+#define FAST_STEP_MS              500   // links are upgraded one at a time, this far apart
+#define FAST_RETRY_MS             2000  // wait before asking again after a refusal
+#define FAST_JUDGE_MS             30000 // two links: decide this soon after the last one joined
+#define FAST_SHARED_MIN_HZ        110   // two links: below this, 7.5 ms (133 Hz) would be better
+#define MULTI_MIN_HZ              60    // three or four links: below this, 15 ms (67 Hz) is better
+#define MULTI_WAIT_MS             3000  // wait this long for the answer to an interval request
+#define FAST_OPEN_TRIES           2     // failed 5 ms connects before using 7.5 ms
+#define FAST_TRIES                3     // refusals before giving up
+#define FAST_DROP_MS              30000 // a timeout this soon after the switch blames 5 ms
 
 
 // --- Switch 2 GATT UUIDs (128-bit; little-endian in esp_bt_uuid_t = string reversed) ---
@@ -170,8 +206,57 @@ typedef struct {
     uint8_t  m12_warn;           // M12_WARN_* bits of the current setup
     uint16_t m12_native;         // native char chosen by "m12 <ch> native <l|r>"
     uint16_t m12_wait_handle;    // attribute handle of the in-flight M12 write
+    uint32_t setup_since;        // when the connection was requested
+    bool     open_sent;          // the open was really issued for this slot
+    bool     fast_gone;          // this link has ended although its slot is still in use
+    // 5 ms interval (see fast_poll)
+    volatile uint32_t rx_count;    // input notifications received on this link
+    volatile bool     fast_active; // the controller confirmed 5 ms
+    volatile bool     fast_failed; // the 5 ms update was refused; cdc_task goes back to 7.5 ms
+    uint32_t fast_since;           // when 5 ms was confirmed
+    uint32_t fast_win_start;       // current measuring window (0 = not started)
+    uint32_t fast_win_count;       // rx_count at the start of the window
+    uint8_t  fast_bad_windows;     // consecutive windows below FAST_MIN_HZ
+    bool     fast_logged;          // first measured rate already reported
+    uint8_t  fast_tries;           // refused 5 ms requests so far
+    volatile uint8_t  fast_status; // HCI status of the last refusal
+    volatile uint16_t fast_got;    // interval reported with it
+    volatile bool     upd_done;    // an interval update (not to 5 ms) was answered: see multi_poll
+    volatile uint8_t  upd_status;
+    volatile uint16_t upd_itvl;
 } channel_t;
 static channel_t s_ch[MAX_CH];
+
+static volatile uint32_t s_fast_after = 0;       // no 5 ms upgrade before this tick
+static volatile bool s_fast_why = false;         // report once why links are not upgraded
+// Set when 5 ms failed while several links shared the radio.  All links then use 7.5 ms, and
+// only a link that is alone may use 5 ms, until every controller has disconnected.
+static volatile uint8_t s_fast_limit = FAST_MAX_LINKS;   // lowered when that many cannot hold 5 ms
+static volatile uint32_t s_fast_joined = 0;      // when the last controller became ready
+static volatile bool s_three_ok = true;          // three links may use 7.5 ms
+static volatile bool s_four_ok = true;           // four links may use 10 ms
+static volatile int s_multi_ch = -1;             // link whose interval change is in progress
+static volatile uint32_t s_multi_since = 0;      // last step of that change
+static volatile uint8_t s_fast_open_fails = 0;   // consecutive failed connects at 5 ms
+static inline int fast_limit(void) { return s_fast_limit; }
+// "count" links could not share 5 ms: allow one less until every controller has disconnected.
+static inline void fast_too_many(int count) {
+    if (count >= 2 && s_fast_limit >= count) s_fast_limit = (uint8_t)(count - 1);
+}
+// Controllers that could not hold 5 ms on their own: they stay at 7.5 ms until the bridge restarts.
+static esp_bd_addr_t s_slow_bda[MAX_CH];
+static uint8_t s_slow_count = 0;
+static bool bda_is_slow(const uint8_t *bda) {
+    int n = s_slow_count < MAX_CH ? s_slow_count : MAX_CH;
+    for (int i = 0; i < n; i++)
+        if (memcmp(s_slow_bda[i], bda, sizeof(esp_bd_addr_t)) == 0) return true;
+    return false;
+}
+static void bda_mark_slow(const uint8_t *bda) {
+    if (bda_is_slow(bda)) return;
+    memcpy(s_slow_bda[s_slow_count % MAX_CH], bda, sizeof(esp_bd_addr_t));
+    s_slow_count = (s_slow_count + 1 < 2 * MAX_CH) ? s_slow_count + 1 : MAX_CH;
+}
 
 
 
@@ -199,6 +284,7 @@ static char s_own_mac[18] = "00:00:00:00:00:00";
 static volatile bool     s_resume_scan = false;
 static volatile uint32_t s_gap_busy_until = 0;   // ms tick until GAP is considered busy
 static inline uint32_t now_ms(void) { return (uint32_t)xTaskGetTickCount(); }  // FREERTOS_HZ=1000
+static inline void fast_hold(void) { s_fast_after = now_ms() + FAST_SETTLE_MS; s_fast_why = true; }
 static inline void gap_busy(uint32_t ms) {
     uint32_t t = now_ms() + ms;
     // Only extend the deadline, never shorten it (cast keeps wrap-around safe).
@@ -508,6 +594,154 @@ static uint16_t choose_input_handle(int ch, bool prefer_legacy, uint8_t *src) {
     return 0;
 }
 
+#if ESP_IDF_VERSION_MAJOR == 5   // same condition as in main/CMakeLists.txt
+// The controller reserves at least 5 slots (3.125 ms) of radio time per link.  Then two links do
+// not fit into 5 ms, and three do not fit into 7.5 ms.  One exchange with a controller takes
+// about 1.1 to 1.6 ms, so reserve less.  All starts are then 4 slots (2.5 ms) apart:
+//   5 ms (8 slots)          two links at 0 and 4; 2 slots each, 3 while the second is placed
+//   7.5, 10, 15, 30 ms (12, 16, 24, 48)  links at 0, 4, 8, ...; 4 slots each
+// The controller also refuses to change the interval of an existing link to 12.5 ms or less
+// while two or more links are up.  With the shorter reservations the links do fit, so our own
+// 5, 7.5 and 10 ms requests skip that check.
+// These functions are redirected at link time (--wrap, see main/CMakeLists.txt).  The field
+// positions belong to the esp32c3/s3 controller library of ESP-IDF 5.5.x: check them before
+// changing versions.
+#define PLAN_SLOTS       4
+#define PLAN_FAST_SLOTS  2
+#define PLAN_WIDE_SLOTS  3
+#define PLAN_FAST_ITVL   (ITVL_FAST * 2)          // in 625 us slots
+typedef struct { uint32_t itvl_min, itvl_max, dur_min, dur_max; uint16_t conhdl; } plan_req_t;
+typedef struct plan_elt {
+    struct plan_elt *next;
+    uint32_t itvl, offset, dur_min, dur_max;
+    uint16_t conhdl;
+} plan_elt_t;
+typedef struct { uint16_t conhdl, itvl_min, itvl_max; } con_upd_cmd_t;   // start of the HCI command
+extern plan_elt_t *sch_plan_env;                  // head of the controller's list of reservations
+extern uint8_t r_lld_con_count_get(void);
+extern uint8_t __real_r_sch_plan_req(plan_req_t *req);
+extern void __real_r_sch_plan_set_hack(plan_elt_t *elt);
+extern int __real_hci_le_con_upd_cmd_pre_handler(const con_upd_cmd_t *cmd, uint16_t opcode);
+static volatile uint32_t s_plan_req_info = 0;     // last request: interval, slots, asked slots, result
+static volatile uint32_t s_plan_set_info = 0;     // last placement: interval, original slots, offset
+static bool plan_is_normal(uint32_t itvl) { 
+    return itvl == ITVL_NORMAL * 2 || itvl == ITVL_FOUR * 2 || itvl == ITVL_LONG * 2 || itvl == ITVL_STEP * 2;
+}
+static void plan_fast_slots(uint32_t slots) {     // runs in the controller task, like the list's users
+    for (plan_elt_t *e = sch_plan_env; e; e = e->next)
+        if (e->itvl == PLAN_FAST_ITVL) e->dur_min = e->dur_max = slots;
+}
+uint8_t __wrap_r_sch_plan_req(plan_req_t *req) {
+    uint32_t itvl = req->itvl_max, asked = req->dur_max, slots;
+    if (req->itvl_min != itvl) return __real_r_sch_plan_req(req);
+    if (itvl == PLAN_FAST_ITVL) {
+        int others = 0;
+        for (plan_elt_t *e = sch_plan_env; e; e = e->next)
+            if (e->itvl == PLAN_FAST_ITVL && e->conhdl != req->conhdl) others++;
+        slots = others >= 2 ? PLAN_FAST_SLOTS : PLAN_WIDE_SLOTS;
+    } else if (plan_is_normal(itvl)) {
+        slots = PLAN_SLOTS;                       // also keeps 4 slots free for each 5 ms link
+    } else {
+        return __real_r_sch_plan_req(req);
+    }
+    plan_fast_slots(slots);
+    req->dur_min = req->dur_max = slots;
+    uint8_t err = __real_r_sch_plan_req(req);
+    plan_fast_slots(PLAN_FAST_SLOTS);
+    s_plan_req_info = 0x80000000u | itvl << 24 | slots << 16 | (asked & 0xff) << 8 | err;
+    return err;
+}
+void __wrap_r_sch_plan_set_hack(plan_elt_t *elt) {
+    if (elt->itvl == PLAN_FAST_ITVL || plan_is_normal(elt->itvl)) {
+        s_plan_set_info = 0x80000000u | elt->itvl << 24 | (elt->dur_min & 0xff) << 16 |
+                          (elt->dur_max & 0xff) << 8 | (elt->offset & 0xff);
+        elt->dur_min = elt->dur_max = elt->itvl == PLAN_FAST_ITVL ? PLAN_FAST_SLOTS : PLAN_SLOTS;
+    }
+    __real_r_sch_plan_set_hack(elt);
+}
+int __wrap_hci_le_con_upd_cmd_pre_handler(const con_upd_cmd_t *cmd, uint16_t opcode) {
+    bool ours = cmd->itvl_min == cmd->itvl_max &&
+                (cmd->itvl_min == ITVL_FAST || cmd->itvl_min == ITVL_NORMAL || cmd->itvl_min == ITVL_FOUR);
+    if (ours && r_lld_con_count_get() >= 2) return 0;   // 0 = go on with the normal handler
+    return __real_hci_le_con_upd_cmd_pre_handler(cmd, opcode);
+}
+static void plan_report(void) {                   // from cdc_task
+    uint32_t q = s_plan_req_info, e = s_plan_set_info;
+    if (!q && !e) return;
+    s_plan_req_info = 0;
+    s_plan_set_info = 0;
+    char d[110];
+    if (q) {
+        snprintf(d, sizeof(d), "fast plan: interval %u slots: asked %u, using %u, result=%u",
+                 (unsigned)(q >> 24 & 0x7f), (unsigned)(q >> 8 & 0xff), (unsigned)(q >> 16 & 0xff),
+                 (unsigned)(q & 0xff));
+        out_debug(d);
+    }
+    if (e) {
+        snprintf(d, sizeof(d), "fast plan: interval %u slots: link min=%u max=%u offset=%u",
+                 (unsigned)(e >> 24 & 0x7f), (unsigned)(e >> 16 & 0xff), (unsigned)(e >> 8 & 0xff),
+                 (unsigned)(e & 0xff));
+        out_debug(d);
+    }
+}
+#else
+static void plan_report(void) {}
+#endif
+// The 5 ms code looks only at links that really exist.  When two controllers ask to connect at
+// the same moment, the second request replaces the first: the first slot stays "used" but is
+// never opened, and the same controller then connects on another slot.
+static bool link_live(int i) { return s_ch[i].used && s_ch[i].ready && !s_ch[i].fast_gone; }
+static int live_count(void) {
+    int n = 0;
+    for (int i = 0; i < MAX_CH; i++) if (link_live(i)) n++;
+    return n;
+}
+static int live_by_bda(const uint8_t *bda) {
+    for (int i = 0; i < MAX_CH; i++)
+        if (link_live(i) && memcmp(s_ch[i].bda, bda, sizeof(esp_bd_addr_t)) == 0) return i;
+    return -1;
+}
+// True while a controller is really being connected or discovered.
+static bool link_in_setup(uint32_t now) {
+    if (s_pending_conn >= 0) return true;
+    for (int i = 0; i < MAX_CH; i++)
+        if (s_ch[i].used && !s_ch[i].ready && s_ch[i].open_sent &&
+                now - s_ch[i].setup_since < FAST_SETUP_MS) return true;
+    return false;
+}
+
+// May the link on this slot be opened at 5 ms?  Only if every other link has 5 ms as well.
+static bool open_fast(int ch) {
+#if FAST_SUPPORTED
+    int others = 0;
+    for (int i = 0; i < MAX_CH; i++) {
+        if (i == ch || !s_ch[i].used || !s_ch[i].open_sent || s_ch[i].fast_gone) continue;
+        if (!s_ch[i].ready && now_ms() - s_ch[i].setup_since >= FAST_SETUP_MS) continue;
+        if (s_ch[i].itvl != ITVL_FAST || bda_is_slow(s_ch[i].bda)) return false;
+        others++;
+    }
+    return others < fast_limit() && !bda_is_slow(s_ch[ch].bda);
+#else
+    return false;
+#endif
+}
+// A connect at 5 ms did not succeed: after a few failures use 7.5 ms instead.
+static void fast_open_failed(int ch) {
+    if (s_ch[ch].itvl != ITVL_FAST || s_ch[ch].ready) return;
+    if (++s_fast_open_fails < FAST_OPEN_TRIES) return;
+    s_fast_open_fails = 0;
+    if (live_count() > 0) fast_too_many(live_count() + 1);
+    else bda_mark_slow(s_ch[ch].bda);
+    out_debug("fast: connecting at 5ms failed, using a longer interval");
+}
+
+static esp_err_t request_interval(int ch, uint16_t itvl) {
+    esp_ble_conn_update_params_t cp = {0};
+    memcpy(cp.bda, s_ch[ch].bda, sizeof(esp_bd_addr_t));
+    cp.min_int = itvl; cp.max_int = itvl; cp.latency = 0; cp.timeout = 400;
+    return esp_ble_gap_update_conn_params(&cp);
+}
+
 // --- command handlers (cdc_task context) ---
 static void do_conn(char *args) {
     char *save = NULL;
@@ -522,6 +756,10 @@ static void do_conn(char *args) {
     s_ch[ch].used = true;          // reserve the slot
     s_ch[ch].ready = false;
     s_ch[ch].connecting = true;
+    s_ch[ch].setup_since = now_ms();
+    s_ch[ch].open_sent = false;
+    s_ch[ch].fast_gone = false;
+    s_ch[ch].fast_tries = 0;
     s_ch[ch].addr_type = (uint8_t)atoi(type_s);
     for (int i = 0; i < 6; i++) s_ch[ch].bda[i] = (uint8_t)m[i];
     s_ch[ch].prefer_legacy = false;
@@ -559,22 +797,42 @@ static void do_conn(char *args) {
     // intervals later).  The widened links are restored once the 3rd connects.
     s_widened_mask = 0;
     s_conn_open_after = 0;
-    if (r0 >= 2) {
+    // If the new link cannot use 5 ms, move the existing one back to 7.5 ms first.
+    s_multi_ch = -1;
+    fast_hold();
+    bool slowed = false;
+    bool keep_fast = open_fast(ch);
+    for (int i = 0; i < MAX_CH; i++) {
+        if (!keep_fast && i != ch && s_ch[i].used && s_ch[i].itvl == ITVL_FAST) {
+            s_ch[i].itvl = ITVL_NORMAL;
+            s_ch[i].fast_active = false;
+            if (r0 < 2) request_interval(i, ITVL_NORMAL);   // r0 >= 2 widens it to 15ms below
+            slowed = true;
+        }
+    }
+    if (r0 >= 2 && !keep_fast) {
+        uint16_t wide = ITVL_LONG;     // links at 10 ms go to 30 ms: 15 ms is not a multiple of it
+        for (int i = 0; i < MAX_CH; i++)
+            if (i != ch && s_ch[i].used && s_ch[i].ready && s_ch[i].itvl == ITVL_FOUR) wide = ITVL_STEP;
         for (int i = 0; i < MAX_CH; i++) {
-            if (i != ch && s_ch[i].used && s_ch[i].ready && s_ch[i].itvl != 12) {
+            if (i != ch && s_ch[i].used && s_ch[i].ready && s_ch[i].itvl != wide) {
                 esp_ble_conn_update_params_t cp = {0};
                 memcpy(cp.bda, s_ch[i].bda, sizeof(esp_bd_addr_t));
-                cp.min_int = 12; cp.max_int = 12; cp.latency = 0; cp.timeout = 400;
-                esp_ble_gap_update_conn_params(&cp);
+                cp.min_int = wide; cp.max_int = wide; cp.latency = 0; cp.timeout = 400;
                 s_widened_mask |= (1u << i);
+                s_ch[i].itvl = wide;    // so that reconcile_intervals() really restores it
+                esp_ble_gap_update_conn_params(&cp);
             }
         }
         s_conn_open_after = now_ms() + 250;   // let the widen settle before opening
         gap_busy(700);
         char dbg[80];
-        snprintf(dbg, sizeof(dbg), "3rd link: widened mask=0x%02x to 15ms, defer open 250ms",
-                 s_widened_mask);
+        snprintf(dbg, sizeof(dbg), "3rd+ link: widened mask=0x%02x to itvl=%u, defer open 250ms",
+                 s_widened_mask, wide);
         out_debug(dbg);
+    } else if (slowed) {
+        s_conn_open_after = now_ms() + 250;   // let the 7.5 ms update settle before opening
+        gap_busy(700);
     } else {
         gap_busy(300);
     }
@@ -634,7 +892,9 @@ static void do_inputsrc(char *args) {  // inputsrc <ch> <fd2|legacy>
 // at 7.5ms (itvl=6).  Called after a link becomes ready and after a disconnect.  Bails
 // while a connection is being established (the temporary widen owns that window) so it
 // never fights the setup.  Each link's itvl is updated BEFORE the request so a failed
-// request is not retried (no loop).
+// request is not retried (no loop).  Links that fast_poll() moved to 5 ms are left there
+// while no more than fast_limit() are connected, and so are links that multi_poll()
+// moved to 7.5, 10 or 30 ms.
 static void reconcile_intervals(void) {
     if (s_pending_conn >= 0 || s_widened_mask) return;
     for (int i = 0; i < MAX_CH; i++) if (s_ch[i].connecting) return;
@@ -642,6 +902,12 @@ static void reconcile_intervals(void) {
     for (int i = 0; i < MAX_CH; i++) if (s_ch[i].used && s_ch[i].ready) ready++;
     uint16_t target = (ready >= 3) ? 12 : 6;
     for (int i = 0; i < MAX_CH; i++) {
+        if (s_ch[i].itvl == ITVL_FAST) {
+            if (ready <= fast_limit()) continue;
+            s_ch[i].fast_active = false;
+        }
+        if (ready == 3 && s_three_ok && s_ch[i].itvl == ITVL_NORMAL) continue;
+        if (s_ch[i].itvl == ITVL_FOUR || s_ch[i].itvl == ITVL_STEP) continue;   // see change_step()
         if (s_ch[i].used && s_ch[i].ready && s_ch[i].itvl != target) {
             s_ch[i].itvl = target;
             esp_ble_conn_update_params_t cp = {0};
@@ -652,6 +918,224 @@ static void reconcile_intervals(void) {
     }
     char d[48]; snprintf(d, sizeof(d), "reconcile: %d links -> itvl=%d", ready, target);
     out_debug(d);
+}
+// Changing between 5 and 7.5 ms with two links goes through 15 ms.  The controller may apply a
+// new start one old interval late.  15 ms is a multiple of both, so the links stay apart; with a
+// direct change they can end up at the same start and take turns.
+// Give up on 5 ms: all links return to 7.5 ms.  Alone, the controller is to blame and stays
+// there; with two links only sharing 5 ms is ruled out, until every controller has disconnected.
+static void fast_fall_back(int ch, const char *why, unsigned hz) {
+    int links = live_count();
+    if (links > 1) fast_too_many(links);
+    else bda_mark_slow(s_ch[ch].bda);
+    for (int i = 0; i < MAX_CH; i++) {
+        if (!link_live(i) || s_ch[i].itvl != ITVL_FAST) continue;
+        s_ch[i].fast_active = false;
+        s_ch[i].fast_failed = false;
+        s_ch[i].itvl = links > 1 ? 12 : ITVL_NORMAL;   // fast_poll() then goes on to 7.5 ms
+        request_interval(i, s_ch[i].itvl);
+    }
+    s_fast_after = now_ms() + FAST_STEP_MS;
+    char d[110];
+    snprintf(d, sizeof(d), "fast ch=%d, %d links back to 7.5ms: %s (%u Hz)", ch, links, why, hz);
+    out_debug(d);
+}
+// Next interval on the way from one to another.  A new start may be applied one old interval
+// late, so the old interval has to be a multiple of the new one, or links end up on top of each
+// other: 15 ms fits 5 and 7.5 ms; 30 ms fits all of them.
+static uint16_t change_step(uint16_t from, uint16_t to) {
+    if (from == to || from == ITVL_STEP) return to;
+    if (from == ITVL_FOUR || to == ITVL_FOUR) return ITVL_STEP;
+    return to;
+}
+// Three or more links.  They connect at 15 ms as before; once everything has settled, move them
+// one after the other to 7.5 ms (three) or 10 ms (four), then measure the input rate.  If a
+// request is refused or the rate is too low, that many links use 15 ms until every controller
+// has disconnected.
+static uint16_t multi_target(int links) {
+    if (links == 3 && s_three_ok) return ITVL_NORMAL;
+    if (links == 4 && s_four_ok) return ITVL_FOUR;
+    return ITVL_LONG;
+}
+static void multi_fall_back(int ch, int links, const char *why, unsigned value) {
+    if (links == 3) s_three_ok = false;
+    if (links == 4) s_four_ok = false;
+    s_multi_ch = -1;              // multi_poll() now moves them to 15 ms
+    char d[110];
+    snprintf(d, sizeof(d), "multi: ch=%d %s (%u), all %d links to 15ms", ch, why, value, links);
+    out_debug(d);
+}
+static void multi_poll(uint32_t now, int links) {
+    char d[96];
+    uint16_t target = multi_target(links);
+    int ch = s_multi_ch;
+    if (ch >= 0) {                              // waiting for an answer
+        if (!link_live(ch)) { s_multi_ch = -1; return; }
+        bool ok = s_ch[ch].upd_done && s_ch[ch].upd_itvl == s_ch[ch].itvl;
+        if (!s_ch[ch].upd_done && now - s_multi_since <= MULTI_WAIT_MS) return;
+        s_multi_ch = -1;
+        s_multi_since = now;
+        if (!ok) {
+            if (target == ITVL_LONG) s_ch[ch].itvl = ITVL_LONG;   // keep what it has, no retry
+            else multi_fall_back(ch, links, s_ch[ch].upd_done ? "interval refused, status" : "no answer",
+                                 s_ch[ch].upd_done ? s_ch[ch].upd_status : 0);
+        }
+        if (!ok || s_ch[ch].itvl == target) s_fast_after = now + FAST_STEP_MS;
+        for (int i = 0; i < MAX_CH; i++) {
+            s_ch[i].fast_win_start = 0;
+            s_ch[i].fast_bad_windows = 0;
+            s_ch[i].fast_logged = false;
+        }
+        return;
+    }
+    int next = -1;                              // finish a link that is halfway first
+    for (int i = 0; i < MAX_CH; i++) {
+        if (!link_live(i) || s_ch[i].itvl == target) continue;
+        if (next < 0 || (s_ch[i].itvl == ITVL_STEP && s_ch[next].itvl != ITVL_STEP)) next = i;
+    }
+    if (next >= 0) {
+        uint16_t itvl = change_step(s_ch[next].itvl, target);
+        snprintf(d, sizeof(d), "multi: %d links, ch=%d itvl %u -> %u", links, next, s_ch[next].itvl, itvl);
+        out_debug(d);
+        s_ch[next].itvl = itvl;
+        s_ch[next].fast_active = false;
+        s_ch[next].fast_failed = false;
+        s_ch[next].upd_done = false;
+        s_multi_ch = next;
+        s_multi_since = now;
+        if (request_interval(next, itvl) != ESP_OK) {   // treated as refused at the next call
+            s_ch[next].upd_status = 0xff;
+            s_ch[next].upd_itvl = 0;
+            s_ch[next].upd_done = true;
+        }
+        return;
+    }
+    if (target == ITVL_LONG) return;
+    for (int i = 0; i < MAX_CH; i++) {          // all are at the target interval
+        if (!link_live(i)) continue;
+        uint32_t elapsed = now - s_ch[i].fast_win_start;
+        if (s_ch[i].fast_win_start && elapsed < FAST_WINDOW_MS) continue;
+        bool first = s_ch[i].fast_win_start == 0;
+        unsigned hz = first ? 0 : (unsigned)((s_ch[i].rx_count - s_ch[i].fast_win_count) * 1000u / elapsed);
+        s_ch[i].fast_win_start = now ? now : 1;
+        s_ch[i].fast_win_count = s_ch[i].rx_count;
+        if (first) continue;
+        if (!s_ch[i].fast_logged) {
+            s_ch[i].fast_logged = true;
+            snprintf(d, sizeof(d), "multi: %d links, ch=%d itvl=%u input=%u Hz", links, i, target, hz);
+            out_debug(d);
+        }
+        // Only decide soon after the change, never in the middle of a game.
+        if (hz == 0 || hz >= MULTI_MIN_HZ || now - s_multi_since > FAST_JUDGE_MS) s_ch[i].fast_bad_windows = 0;
+        else if (++s_ch[i].fast_bad_windows >= 2) { multi_fall_back(i, links, "low input rate, Hz", hz); return; }
+    }
+}
+// 5 ms policy, run from cdc_task.  Upgrades settled links when at most fast_limit() are
+// connected, then measures the real input rate and falls back if 5 ms brings nothing.
+// Every controller model gets the same treatment.  While an M12 Pro runs its setup writes,
+// all links stay at 7.5 ms; it may move to 5 ms once its own input stream has settled.
+static void fast_poll(void) {
+#if FAST_SUPPORTED
+    uint32_t now = now_ms();
+    int used;
+    ch_count(&used, NULL);
+    int ready = live_count();
+    bool setup = link_in_setup(now);
+    bool settled = !setup && !s_widened_mask && !s_disc_in_flight && !s_disc_mask &&
+        (int32_t)(now - s_fast_after) >= 0;
+    bool may_upgrade = settled && ready <= fast_limit();
+    bool m12_setup = false, any_slow = false;   // one link that must stay slow keeps all slow
+    for (int i = 0; i < MAX_CH; i++)
+        if (link_live(i) && bda_is_slow(s_ch[i].bda)) any_slow = true;
+    for (int i = 0; i < MAX_CH; i++)
+        if (link_live(i) && s_ch[i].m12_step != M12_IDLE) m12_setup = true;
+    if (m12_setup) fast_hold();   // restarts the settle time when the setup ends
+    if (ready < 3) s_multi_ch = -1;
+    else if (settled && !m12_setup) multi_poll(now, ready);
+    bool pending = false;         // a 5 ms request is waiting for the controller's answer
+    for (int i = 0; i < MAX_CH; i++)
+        if (link_live(i) && s_ch[i].itvl == ITVL_FAST && !s_ch[i].fast_active) pending = true;
+    if (s_fast_why && ready && !setup && !m12_setup && (int32_t)(now - s_fast_after) >= 0) {
+        s_fast_why = false;
+        char d[128];
+        snprintf(d, sizeof(d), "fast check: used=%d ready=%d limit=%d slow=%d -> %s",
+                 used, ready, fast_limit(), any_slow,
+                 may_upgrade && !any_slow ? "5ms" : "no request");
+        out_debug(d);
+    }
+    for (int i = 0; i < MAX_CH; i++) {
+        if (!link_live(i)) continue;
+        if (m12_setup) {
+            if (s_ch[i].itvl == ITVL_FAST && ready == 1 && !setup) {
+                s_ch[i].itvl = ITVL_NORMAL;
+                s_ch[i].fast_active = false;
+                s_ch[i].fast_failed = false;
+                request_interval(i, ITVL_NORMAL);
+            }
+            continue;
+        }
+        if (s_ch[i].fast_failed) {
+            char d[96];
+            snprintf(d, sizeof(d), "fast ch=%d 5ms refused: status=0x%02x itvl=%u try=%u/%d",
+                     i, s_ch[i].fast_status, s_ch[i].fast_got, s_ch[i].fast_tries + 1, FAST_TRIES);
+            out_debug(d);
+            if (++s_ch[i].fast_tries >= FAST_TRIES) { fast_fall_back(i, "refused", 0); break; }
+            s_ch[i].fast_failed = false;
+            s_ch[i].itvl = ITVL_NORMAL;
+            s_fast_after = now + FAST_RETRY_MS;
+            may_upgrade = false;
+            continue;
+        }
+        if (s_ch[i].itvl != ITVL_FAST) {
+            bool fast_ok = may_upgrade && !any_slow;
+            uint16_t step = 0;              // an interval to use before, or instead of, 5 ms
+            if (settled && ready <= 2) {
+                if (s_ch[i].itvl == ITVL_FOUR) step = ITVL_STEP;
+                else if (fast_ok && ready > 1 && s_ch[i].itvl == ITVL_NORMAL) step = ITVL_LONG;
+                else if (!fast_ok && s_ch[i].itvl != ITVL_NORMAL) step = ITVL_NORMAL;
+            }
+            if (pending || !(fast_ok || step)) continue;
+            may_upgrade = settled = false;  // one at a time: wait for this one's result first
+            s_fast_after = now + FAST_STEP_MS;
+            if (step) {
+                s_ch[i].itvl = step;
+                request_interval(i, step);
+                break;
+            }
+            s_ch[i].itvl = ITVL_FAST;
+            s_ch[i].fast_active = false;
+            s_ch[i].fast_win_start = 0;
+            s_ch[i].fast_bad_windows = 0;
+            s_ch[i].fast_logged = false;
+            s_fast_joined = now;            // judge the rate from here
+            if (request_interval(i, ITVL_FAST) != ESP_OK) s_ch[i].fast_failed = true;
+            continue;
+        }
+        if (!s_ch[i].fast_active) continue;
+        if (s_ch[i].fast_win_start == 0) {
+            s_ch[i].fast_win_start = now ? now : 1;
+            s_ch[i].fast_win_count = s_ch[i].rx_count;
+            continue;
+        }
+        uint32_t elapsed = now - s_ch[i].fast_win_start;
+        if (elapsed < FAST_WINDOW_MS) continue;
+        unsigned hz = (unsigned)((s_ch[i].rx_count - s_ch[i].fast_win_count) * 1000u / elapsed);
+        s_ch[i].fast_win_start = now ? now : 1;
+        s_ch[i].fast_win_count = s_ch[i].rx_count;
+        if (!s_ch[i].fast_logged) {
+            s_ch[i].fast_logged = true;
+            char d[80];
+            snprintf(d, sizeof(d), "fast ch=%d itvl=5ms input=%u Hz", i, hz);
+            out_debug(d);
+        }
+        if (ready > 1 && (hz == 0 || now - s_fast_joined > FAST_JUDGE_MS)) {
+            s_ch[i].fast_bad_windows = 0;   // never drop a controller in the middle of a game
+            continue;
+        }
+        if (hz >= (ready > 1 ? FAST_SHARED_MIN_HZ : FAST_MIN_HZ)) s_ch[i].fast_bad_windows = 0;
+        else if (++s_ch[i].fast_bad_windows >= 2) { fast_fall_back(i, "low input rate", hz); break; }
+    }
+#endif
 }
 static void restore_widened_links(void);   // forward decl (defined just below)
 // Open the pending connection (s_pending_conn).  Scan must already be stopped.  Called
@@ -668,11 +1152,12 @@ static void open_pending_conn(void) {
     for (int i = 0; i < MAX_CH; i++)
         if (i != ch && s_ch[i].used && s_ch[i].ready) other_ready++;
 
-    // 3rd+ link runs at 15ms (itvl=12); first two stay 7.5ms for gap-free rumble.
+    // 3rd+ link connects at 15ms (itvl=12); multi_poll() shortens it later.
     // (enh_open + ce_len does NOT work on this chip — see v0.12.16; plain gattc_open.)
-    s_ch[ch].itvl = (other_ready >= 2) ? 12 : 6;
+    s_ch[ch].itvl = open_fast(ch) && !s_widened_mask ? ITVL_FAST : other_ready >= 2 ? 12 : ITVL_NORMAL;
     esp_err_t pc = esp_ble_gap_set_prefer_conn_params(s_ch[ch].bda,
                         s_ch[ch].itvl, s_ch[ch].itvl, 0, 400);
+    s_ch[ch].open_sent = true;
     esp_err_t oc = esp_ble_gattc_open(s_ch[ch].gattc_if, s_ch[ch].bda,
                         s_ch[ch].addr_type, true);
     int u1, r1; ch_count(&u1, &r1);
@@ -909,14 +1394,17 @@ static void cdc_task(void *arg) {
             s_shutdown_ack_pending = false;
             send_json("{\"cmd\":\"shutdown_ack\",\"ble_channels\":0}\n");
         }
+        plan_report();
+        fast_poll();
         in_report_t ack;
         if (xQueueReceive(s_ack_queue, &ack, 0) == pdTRUE) send_report_frame(ack.ch, ack.data, ack.len, true);
         in_report_t ntf;
-        if (xQueueReceive(s_notify_queue, &ntf, 0) == pdTRUE) send_notify_handle_frame(ntf.ch, ntf.handle, ntf.data, ntf.len);
+        // The GameCube path queues every notify characteristic, so drain several per pass.
+        for (int n = 0; n < 8 && xQueueReceive(s_notify_queue, &ntf, 0) == pdTRUE; n++) send_notify_handle_frame(ntf.ch, ntf.handle, ntf.data, ntf.len);
         line_t out;
         if (xQueueReceive(s_out_queue, &out, 0) == pdTRUE) safe_cdc_write((const uint8_t *)out.text, strlen(out.text));
         line_t L;
-        if (xQueueReceive(s_cmd_queue, &L, pdMS_TO_TICKS(2)) == pdTRUE) handle_command(L.text);
+        if (xQueueReceive(s_cmd_queue, &L, pdMS_TO_TICKS(1)) == pdTRUE) handle_command(L.text);
         for (int i = 0; i < MAX_CH; i++) {
             in_report_t r; bool dirty = false;
             portENTER_CRITICAL(&s_in_mux);
@@ -1103,6 +1591,14 @@ static void enable_notifications(int ch) {
 
 static void publish_channel_ready(int ch, const char *event_name) {
     if (s_ch[ch].ready) return;
+    fast_hold();
+    s_fast_joined = now_ms();
+    if (s_ch[ch].itvl == ITVL_FAST) s_fast_open_fails = 0;
+    for (int i = 0; i < MAX_CH; i++) {   // measure again with the new number of links
+        s_ch[i].fast_win_start = 0;
+        s_ch[i].fast_bad_windows = 0;
+        s_ch[i].fast_logged = false;
+    }
     s_ch[ch].ready = true;
     {   // Update interval only after the required notification path is usable.
         uint16_t itvl = s_ch[ch].itvl ? s_ch[ch].itvl : 6;
@@ -1306,7 +1802,31 @@ static void gattc_cb(esp_gattc_cb_event_t event, esp_gatt_if_t gattc_if,
         // fail with 133 and the stack asserts.
         esp_ble_gattc_close(gattc_if, param->disconnect.conn_id);
 
+        fast_hold();
+        int fch = live_by_bda(param->disconnect.remote_bda);
+        if (fch >= 0) {
+            // A supervision timeout (0x08) right after the switch means the link could not
+            // hold 5 ms: keep this controller at 7.5 ms when it reconnects.
+            if (s_ch[fch].fast_active && param->disconnect.reason == 0x08 &&
+                    (now_ms() - s_ch[fch].fast_since < FAST_DROP_MS ||
+                     now_ms() - s_fast_joined < FAST_DROP_MS)) {
+                bool shared = live_count() > 1;
+                if (shared) fast_too_many(live_count());
+                else bda_mark_slow(s_ch[fch].bda);
+                out_debug(shared ? "fast: timeout soon after 5ms with several links, fewer may share it now"
+                                 : "fast: link timed out soon after 5ms, using 7.5ms from now on");
+            }
+            int links = live_count();
+            if (links >= 3 && s_ch[fch].itvl == multi_target(links) && s_ch[fch].itvl != ITVL_LONG &&
+                    param->disconnect.reason == 0x08 && now_ms() - s_multi_since < FAST_DROP_MS)
+                multi_fall_back(fch, links, "timed out soon after the change", 0);
+            s_ch[fch].fast_gone = true;
+            s_ch[fch].fast_active = false;
+            if (s_ch[fch].itvl == ITVL_FAST) s_ch[fch].itvl = ITVL_NORMAL;
+            if (live_count() == 0) { s_fast_limit = FAST_MAX_LINKS; s_three_ok = s_four_ok = true; }
+        }
         if (dch >= 0) {
+            fast_open_failed(dch);
             rumble_shadow_deactivate(dch);
             if (!s_ch[dch].ready) {
                 char b[100];
@@ -1373,11 +1893,13 @@ static void gattc_cb(esp_gattc_cb_event_t event, esp_gatt_if_t gattc_if,
             // CRUCIAL: a failed open still allocates a GATTC connection control block.
             // Must esp_ble_gattc_close() to release the conn_id, or it leaks and after a
             // few attempts esp_ble_gattc_open returns 133 and the stack asserts -> crash.
+            fast_open_failed(ch);
             esp_ble_gattc_close(gattc_if, param->open.conn_id);
             esp_gatt_if_t keep = s_ch[ch].gattc_if;
             memset(&s_ch[ch], 0, sizeof(s_ch[ch]));
             s_ch[ch].gattc_if = keep;
             gap_busy(300);
+            if (s_widened_mask && s_pending_conn < 0) restore_widened_links();
             if (s_scan_mode) s_resume_scan = true;
             break;
         }
@@ -1454,6 +1976,7 @@ static void gattc_cb(esp_gattc_cb_event_t event, esp_gatt_if_t gattc_if,
     }
 
     case ESP_GATTC_NOTIFY_EVT: {
+        if (param->notify.handle == s_ch[ch].input_handle) s_ch[ch].rx_count++;
         uint8_t len = param->notify.value_len > REPORT_SIZE ? REPORT_SIZE : param->notify.value_len;
         if (ch_uses_notify_all(ch)) {
             in_report_t n;
@@ -1558,13 +2081,31 @@ static bool adv_is_nintendo(uint8_t *adv) {
 static void gap_cb(esp_gap_ble_cb_event_t event, esp_ble_gap_cb_param_t *param) {
     switch (event) {
     case ESP_GAP_BLE_UPDATE_CONN_PARAMS_EVT: {
-        int ch = ch_by_bda(param->update_conn_params.bda);
+        int ch = live_by_bda(param->update_conn_params.bda);
+        if (ch < 0) ch = ch_by_bda(param->update_conn_params.bda);
         {   char dbg[110];
             snprintf(dbg, sizeof(dbg),
                 "UPDATE_CONN_PARAMS ch=%d status=%d itvl=%d latency=%d timeout=%d",
                 ch, param->update_conn_params.status, param->update_conn_params.conn_int,
                 param->update_conn_params.latency, param->update_conn_params.timeout);
             out_debug(dbg); }
+        if (ch >= 0 && s_ch[ch].used && s_ch[ch].itvl == ITVL_FAST) {
+            // Never re-assert 5 ms: a refusal or a different result means fall back.
+            if (param->update_conn_params.conn_int == ITVL_FAST) {   // 5 ms is in use
+                if (!s_ch[ch].fast_active) s_ch[ch].fast_since = now_ms();
+                s_ch[ch].fast_active = true;
+            } else {
+                s_ch[ch].fast_status = param->update_conn_params.status;
+                s_ch[ch].fast_got = param->update_conn_params.conn_int;
+                s_ch[ch].fast_failed = true;
+            }
+            break;
+        }
+        if (ch >= 0) {
+            s_ch[ch].upd_status = param->update_conn_params.status;
+            s_ch[ch].upd_itvl = param->update_conn_params.conn_int;
+            s_ch[ch].upd_done = true;
+        }
         // Only act on a SUCCESSFUL update (status==0).  A failed update (e.g. status 19
         // when the controller can't grant 7.5ms while 3 links are active) must NOT be
         // re-attempted here, or it loops forever re-requesting the same rejected value.

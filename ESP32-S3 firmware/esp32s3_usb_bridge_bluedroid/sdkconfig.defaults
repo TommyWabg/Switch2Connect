@@ -52,3 +52,7 @@ CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
 CONFIG_ESPTOOLPY_FLASHSIZE="16MB"
 
 CONFIG_BT_CTRL_CE_LENGTH_TYPE_SD=y
+
+# Let the S3 controller and Bluedroid accept intervals below 7.5 ms (5 ms = the rate the
+# Switch 2 console uses).  Needs ESP-IDF v5.5.5 or later; see fast_poll() in main.c.
+CONFIG_BT_CTRL_BLE_MIN_CONN_INTERVAL_ENABLE=y
