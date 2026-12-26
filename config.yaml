@@ -155,7 +155,7 @@ mouse:
 open_when_startup: false
 power_saving_auto_warning_suppressed: false
 power_saving_full_warning_suppressed: false
-power_saving_mode: Off
+power_saving_mode: 'Off'
 profile_defaults:
   adaptive_triggers_enabled: true
   audio_haptics_enabled: true
@@ -5695,7 +5695,7 @@ vigembus_installed: false
 vigembus_sim_mode: Xbox360
 virtual_driver_ready_probe: true
 virtual_gyro_soft_deadzone: 0.0
-window_height: 1270
+window_height: 1296
 window_width: 1270
 window_x: 1075
 window_y: 26
