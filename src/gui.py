@@ -871,6 +871,7 @@ class RecordingEntry(tk.Text):
         self.is_custom_recording_entry = True
         self.tag_configure("normal", font=normal_font, justify="center")
         self.tag_configure("prefix", font=prefix_font, justify="center")
+        self._prefix_ratio = prefix_font[1] / normal_font[1]
         self.bindtags(tuple(t for t in self.bindtags() if t != "Text"))
         # tk.Text top-aligns its single line; when fill=Y stretches it to the row height,
         # split the leftover space into equal top/bottom padding so the text is centered.
@@ -924,6 +925,14 @@ class RecordingEntry(tk.Text):
         kwargs.pop("state", None)
         if kwargs:
             super().configure(**kwargs)
+        # The text is drawn with the fonts of its tags: a new widget font (UI scale) must reach them too.
+        font = kwargs.get("font")
+        if font:
+            family, size, *style = font
+            size = int(size)
+            prefix = int(round(size * self._prefix_ratio)) or size
+            self.tag_configure("normal", font=(family, size, *style))
+            self.tag_configure("prefix", font=(family, prefix, *style))
 
     configure = config
 
@@ -1401,7 +1410,9 @@ class BackButtonSelector(tk.Button):
         """Width needed for [Hold/Click] + the full label + [X]; 0 when they are hidden."""
         if not self._is_trackpad_click():
             return 0
-        return (self._fnt.measure(self.display_label(self._value)) + int(14 * scaling_factor)
+        # the font of now: the UI scale may have changed since this selector was made
+        font = tkFont.Font(font=self.cget("font"))
+        return (font.measure(self.display_label(self._value)) + int(14 * scaling_factor)
                 + self.click_mode_btn.winfo_reqwidth() + self.click_close_btn.winfo_reqwidth()
                 + 2 * int(2 * scaling_factor))
 
