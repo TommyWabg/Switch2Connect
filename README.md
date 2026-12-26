@@ -1,11 +1,11 @@
 # Switch 2 Connect
 ### The ultimate app to connect your Switch 2 Joy-Cons, Switch 2 Pro Controller, and NSO GameCube Controller with standard Bluetooth or ESP32-S3 N16R8 and seamlessly integrate them into the Windows gaming ecosystem.
 <p align="center">
- <a href="https://github.com/TommyWabg/Switch2Connect/releases/latest/download/Switch2Connect_v4.0.exe"><img width="200" alt="icon" src="https://github.com/TommyWabg/Switch2Connect/blob/main/resources/images/icon.png" />
+ <a href="https://github.com/TommyWabg/Switch2Connect/releases/latest/download/Switch2Connect_v4.1.exe"><img width="200" alt="icon" src="https://github.com/TommyWabg/Switch2Connect/blob/main/resources/images/icon.png" />
 </p>
 <p align="center">
   <a href="https://github.com/TommyWabg/Switch2Connect/releases"><img src="https://img.shields.io/github/v/release/TommyWabg/Switch2Connect?style=flat-square&color=9be1e6&labelColor=e4896e" alt="Release version"></a>
-  <a href="https://github.com/TommyWabg/Switch2Connect/releases/latest/download/Switch2Connect_v4.0.exe"><img src="https://img.shields.io/github/downloads/TommyWabg/Switch2Connect/total.svg?style=flat-square&color=9be1e6&labelColor=e4896e" alt="Contributors"></a>
+  <a href="https://github.com/TommyWabg/Switch2Connect/releases/latest/download/Switch2Connect_v4.1.exe"><img src="https://img.shields.io/github/downloads/TommyWabg/Switch2Connect/total.svg?style=flat-square&color=9be1e6&labelColor=e4896e" alt="Contributors"></a>
   <a href="https://github.com/TommyWabg/Switch2Connect/blob/main/LICENSE.md"><img src="https://img.shields.io/github/license/TommyWabg/Switch2Connect?style=flat-square&color=9be1e6&labelColor=e4896e" alt="License"></a>
   <br>
   <a href="https://github.com/TommyWabg/Switch2Connect#system-requirements"><img src="https://img.shields.io/badge/platform-Windows%2010/11%20App%20%7C%20ESP32--S3%20N16R8%20Firmware-287cff?style=flat-square&color=9be1e6&labelColor=e4896e" alt="Platform: Windows 10 & 11 app and ESP32-S3 R16N8 firmware">
@@ -73,7 +73,7 @@ If WinUHid is not installed or the installation is incomplete:
 * No auto-update support.
 
 #### Get Started With GitHub Version
-1. Download the [latest version](https://github.com/TommyWabg/Switch2Connect/releases/latest/) of **[Switch2Connect.exe](https://github.com/TommyWabg/Switch2Connect/releases/latest/download/Switch2Connect_v4.0.exe)**.
+1. Download the [latest version](https://github.com/TommyWabg/Switch2Connect/releases/latest/) of **[Switch2Connect.exe](https://github.com/TommyWabg/Switch2Connect/releases/latest/download/Switch2Connect_v4.1.exe)**.
 2. Launch the app. If the WinUHid driver is not installed, a dialog will ask to install it. If you select the USBIP driver mode in the settings, a dialog will ask to install the USBIP driver. Click **Yes** and approve the administrator UAC prompt.
 3. Once the installation completes, the setup window will close automatically, and the main application will launch.
 4. Turn on your Switch 2 controller by holding the Sync button (or pressing any button if already paired). **Do not** pair controllers manually in Windows Bluetooth settings; the app uses automatic GATT discovery.
@@ -117,7 +117,8 @@ If WinUHid is not installed or the installation is incomplete:
   * **Horizon Lock:** Applies roll compensation and maintains a horizontal reference while suppressing roll output.
   * **Adjustable Soft Deadzone Sliders:** Provides separate soft-deadzone controls for In-App Gyro and pass-through motion. Output starts from zero at the configured threshold to avoid a step change.
 * **Gyro Calibration:** **Calibrate Gyro** button to calculate and permanently save sensor bias, eliminating gyro drift.
-* **Magnetometer Calibration:** **Calibrate Mag** button for 9-axis accuracy. Perform a "figure-8" motion to calibrate the magnetometer (with a [quick link](https://youtu.be/J_cZnPcW-Yw?si=QWSizI49NQ_5OkA7) to a video tutorial).
+* **Magnetometer Calibration:** **Mag Cal** button for 9-axis accuracy. Perform a "figure-8" motion to calibrate the magnetometer (with a [quick link](https://youtu.be/J_cZnPcW-Yw?si=QWSizI49NQ_5OkA7) to a video tutorial).
+* **Joystick Calibration:** **Joysticks Cal** button on each connected controller. The calibration window shows the live position and trace of each stick. Rotate each stick 5 full turns along the outer ring, then release it for the 3-second center calibration.
 * **Dual Joy-con Gyro (DJG):** Featuring a gyro fusion system that combines motion data from both Left and Right Joy-cons when used as a merged pair for stutter-free aiming when ratcheting. This system designates a "Dominant" side for spatial orientation and uses the "Sub" side as an accelerator for larger movements. A magnitude threshold of 30 is applied to the sub side. It contributes to acceleration only when the dominant side exceeds this threshold. Sub side acceleration is strictly capped to a maximum of 2x the dominant movement, and its opposite directional movement will be ignored. When the dominant side's gyro is turned off, the sub side takes over control.
   * Navigate to the Dual Joy-Con Gyro (DJG) panel.
   * Click the DJG toggle to ON to enable the fusion engine.
@@ -166,6 +167,8 @@ If WinUHid is not installed or the installation is incomplete:
   * Switch Mode: Mimics the native Switch HD Rumble (LRA) experience. It bypasses custom frequency scaling and masking, routing raw frequency data directly to the controller for a tighter, softer, and more detailed tactile feedback. Best suited for native Nintendo game emulations.
   * SDL3 Native Mode: Available in Switch 2 Emu Mode. Forwards the HD Rumble signal provided by SDL3 to the Pro Controller and Joy-Con without strength or frequency processing, applying only SDL3's own amplitude cap. The Strength and Frequency sliders are not used in this mode, and the NSO GameCube Controller is not supported. It's recommended to use this mode only with SDL3-based platforms and games.
 * **Interactive Controller Identification:** Featuring a dedicated **Vibrate** button for each player slot. This allows for instant physical feedback, helping you quickly identify which Joy-Con belongs to which player in a multiplayer setup.
+* **Battery Level Display:** The battery icon of each controller shows the remaining charge as a number in steps of 5, with a charging indicator. Below 20%, the icon blinks red, and a warning is shown at the bottom right of the screen for 3 seconds.
+* **Battery Level Output:** Sends the battery level to games and other software in PS5, PS4, Xbox One, Switch 1, and Switch 2 emulation modes and through Cemuhook. Merged Joy-Cons report the lower of the two levels. Xbox 360 emulation (ViGEmBus) has no battery field.
 * **Haptic & OS Integration:** Featuring rumble feedback (including a connection confirmation rumble) and mapping the Capture button to native Windows screenshots (`Win + PrtScn`).
 * **One-Click Disconnect:** Featuring a convenient 'X' button to the top right of each connected controller's UI block. You can manually disconnect specific controllers directly from the interface without needing to power them off physically.
 * **Auto-Disconnect Options:** Featuring a 3-way Auto-Disconnect toggle (OFF, Inactive, Absolute).
@@ -185,7 +188,9 @@ If WinUHid is not installed or the installation is incomplete:
   * **Return Selection:** Pressing B closes the active floating window and returns selection to the control that opened it. Re-entering Navigation mode restores the last selected control.
   * **UI Component Interaction:** Press A to activate buttons or open dropdown menus. Press B to close an open floating window or exit Navigation mode.
   * **Text Input Adjustment:** Text input fields support value adjustment with the right joystick or by holding A while using the left joystick. Continuous adjustment accelerates while the input is held.
-  * **Slider and Time Input Adjustment:** Sliders can be adjusted with the right joystick or A plus the left joystick.
+    * **Slider and Time Input Adjustment:** Sliders can be adjusted with the right joystick or A + the left joystick. Continuous adjustment accelerates while the input is held.
+    * **Page Scrolling:** The right joystick scrolls the page or the open list when no slider or number field is selected. Scrolling is disabled while the right joystick is mapped to Mouse or Scroll Wheel.
+* **Mouse Interaction:** Number fields can be changed by holding the left mouse button and dragging up or down, or by clicking the field and typing a value. Clicking the main window closes open pop-up windows, which counts as No or Cancel.
 * **Window Position Persistence:** Saves and restores the main window position.
 * **In-App UI Scale Control:** A slider for adjusting the application interface from 1.0× to 2.0× using the scale control at the bottom of the main window. The selected scale is saved and restored automatically.
   * **Monitor-Aware Layout:** Automatically adjusts the window to the active monitor’s resolution and available work area.
@@ -201,6 +206,7 @@ If WinUHid is not installed or the installation is incomplete:
 * **No Switch 2 Joy-Con Charging Grip Back Buttons Support:** Back buttons on the Switch 2 Joy-Con Charging Grip are not supported.
 * **No Additional Controller Support:** There are no plans for this fork to support any controller other than Nintendo's official Switch 2 controllers and Mobapad M12 Pro Joy-Cons, including Switch 1 controllers and other 3rd-party controllers.
 * **Mobapad M12 Pro Limitations:** The battery level always shows full, and no magnetometer data is available.
+* **Battery Percentage:** Mid-range values are estimations. The Mobapad M12 Pro does not show a percentage.
 
 ## System Requirements
 
