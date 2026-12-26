@@ -1,0 +1,3017 @@
+{
+"Tk": {
+"class": "Tk",
+"options": {
+"bd": {
+"alias": "borderwidth"
+},
+"borderwidth": {
+"value": "0",
+"db": [
+"borderWidth",
+"BorderWidth"
+]
+},
+"class": {
+"value": "Tk",
+"db": [
+"class",
+"Class"
+]
+},
+"menu": {
+"value": "",
+"db": [
+"menu",
+"Menu"
+]
+},
+"relief": {
+"value": "flat",
+"db": [
+"relief",
+"Relief"
+]
+},
+"screen": {
+"value": "",
+"db": [
+"screen",
+"Screen"
+]
+},
+"use": {
+"value": "",
+"db": [
+"use",
+"Use"
+]
+},
+"background": {
+"value": "SystemButtonFace",
+"db": [
+"background",
+"Background"
+]
+},
+"bg": {
+"alias": "background"
+},
+"colormap": {
+"value": "",
+"db": [
+"colormap",
+"Colormap"
+]
+},
+"container": {
+"value": "0",
+"db": [
+"container",
+"Container"
+]
+},
+"cursor": {
+"value": "",
+"db": [
+"cursor",
+"Cursor"
+]
+},
+"height": {
+"value": "0",
+"db": [
+"height",
+"Height"
+]
+},
+"highlightbackground": {
+"value": "SystemButtonFace",
+"db": [
+"highlightBackground",
+"HighlightBackground"
+]
+},
+"highlightcolor": {
+"value": "SystemWindowFrame",
+"db": [
+"highlightColor",
+"HighlightColor"
+]
+},
+"highlightthickness": {
+"value": "0",
+"db": [
+"highlightThickness",
+"HighlightThickness"
+]
+},
+"padx": {
+"value": "0",
+"db": [
+"padX",
+"Pad"
+]
+},
+"pady": {
+"value": "0",
+"db": [
+"padY",
+"Pad"
+]
+},
+"takefocus": {
+"value": "0",
+"db": [
+"takeFocus",
+"TakeFocus"
+]
+},
+"visual": {
+"value": "",
+"db": [
+"visual",
+"Visual"
+]
+},
+"width": {
+"value": "0",
+"db": [
+"width",
+"Width"
+]
+}
+}
+},
+"Toplevel": {
+"class": "Toplevel",
+"options": {
+"bd": {
+"alias": "borderwidth"
+},
+"borderwidth": {
+"value": "0",
+"db": [
+"borderWidth",
+"BorderWidth"
+]
+},
+"class": {
+"value": "Toplevel",
+"db": [
+"class",
+"Class"
+]
+},
+"menu": {
+"value": "",
+"db": [
+"menu",
+"Menu"
+]
+},
+"relief": {
+"value": "flat",
+"db": [
+"relief",
+"Relief"
+]
+},
+"screen": {
+"value": "",
+"db": [
+"screen",
+"Screen"
+]
+},
+"use": {
+"value": "",
+"db": [
+"use",
+"Use"
+]
+},
+"background": {
+"value": "SystemButtonFace",
+"db": [
+"background",
+"Background"
+]
+},
+"bg": {
+"alias": "background"
+},
+"colormap": {
+"value": "",
+"db": [
+"colormap",
+"Colormap"
+]
+},
+"container": {
+"value": "0",
+"db": [
+"container",
+"Container"
+]
+},
+"cursor": {
+"value": "",
+"db": [
+"cursor",
+"Cursor"
+]
+},
+"height": {
+"value": "0",
+"db": [
+"height",
+"Height"
+]
+},
+"highlightbackground": {
+"value": "SystemButtonFace",
+"db": [
+"highlightBackground",
+"HighlightBackground"
+]
+},
+"highlightcolor": {
+"value": "SystemWindowFrame",
+"db": [
+"highlightColor",
+"HighlightColor"
+]
+},
+"highlightthickness": {
+"value": "0",
+"db": [
+"highlightThickness",
+"HighlightThickness"
+]
+},
+"padx": {
+"value": "0",
+"db": [
+"padX",
+"Pad"
+]
+},
+"pady": {
+"value": "0",
+"db": [
+"padY",
+"Pad"
+]
+},
+"takefocus": {
+"value": "0",
+"db": [
+"takeFocus",
+"TakeFocus"
+]
+},
+"visual": {
+"value": "",
+"db": [
+"visual",
+"Visual"
+]
+},
+"width": {
+"value": "0",
+"db": [
+"width",
+"Width"
+]
+}
+}
+},
+"Frame": {
+"class": "Frame",
+"options": {
+"bd": {
+"alias": "borderwidth"
+},
+"borderwidth": {
+"value": "0",
+"db": [
+"borderWidth",
+"BorderWidth"
+]
+},
+"class": {
+"value": "Frame",
+"db": [
+"class",
+"Class"
+]
+},
+"relief": {
+"value": "flat",
+"db": [
+"relief",
+"Relief"
+]
+},
+"background": {
+"value": "SystemButtonFace",
+"db": [
+"background",
+"Background"
+]
+},
+"bg": {
+"alias": "background"
+},
+"colormap": {
+"value": "",
+"db": [
+"colormap",
+"Colormap"
+]
+},
+"container": {
+"value": "0",
+"db": [
+"container",
+"Container"
+]
+},
+"cursor": {
+"value": "",
+"db": [
+"cursor",
+"Cursor"
+]
+},
+"height": {
+"value": "0",
+"db": [
+"height",
+"Height"
+]
+},
+"highlightbackground": {
+"value": "SystemButtonFace",
+"db": [
+"highlightBackground",
+"HighlightBackground"
+]
+},
+"highlightcolor": {
+"value": "SystemWindowFrame",
+"db": [
+"highlightColor",
+"HighlightColor"
+]
+},
+"highlightthickness": {
+"value": "0",
+"db": [
+"highlightThickness",
+"HighlightThickness"
+]
+},
+"padx": {
+"value": "0",
+"db": [
+"padX",
+"Pad"
+]
+},
+"pady": {
+"value": "0",
+"db": [
+"padY",
+"Pad"
+]
+},
+"takefocus": {
+"value": "0",
+"db": [
+"takeFocus",
+"TakeFocus"
+]
+},
+"visual": {
+"value": "",
+"db": [
+"visual",
+"Visual"
+]
+},
+"width": {
+"value": "0",
+"db": [
+"width",
+"Width"
+]
+}
+}
+},
+"Label": {
+"class": "Label",
+"options": {
+"activebackground": {
+"value": "SystemButtonFace",
+"db": [
+"activeBackground",
+"Foreground"
+]
+},
+"activeforeground": {
+"value": "SystemButtonText",
+"db": [
+"activeForeground",
+"Background"
+]
+},
+"anchor": {
+"value": "center",
+"db": [
+"anchor",
+"Anchor"
+]
+},
+"background": {
+"value": "SystemButtonFace",
+"db": [
+"background",
+"Background"
+]
+},
+"bd": {
+"alias": "borderwidth"
+},
+"bg": {
+"alias": "background"
+},
+"bitmap": {
+"value": "",
+"db": [
+"bitmap",
+"Bitmap"
+]
+},
+"borderwidth": {
+"value": "2",
+"db": [
+"borderWidth",
+"BorderWidth"
+]
+},
+"compound": {
+"value": "none",
+"db": [
+"compound",
+"Compound"
+]
+},
+"cursor": {
+"value": "",
+"db": [
+"cursor",
+"Cursor"
+]
+},
+"disabledforeground": {
+"value": "SystemDisabledText",
+"db": [
+"disabledForeground",
+"DisabledForeground"
+]
+},
+"fg": {
+"alias": "foreground"
+},
+"font": {
+"value": "TkDefaultFont",
+"db": [
+"font",
+"Font"
+]
+},
+"foreground": {
+"value": "SystemButtonText",
+"db": [
+"foreground",
+"Foreground"
+]
+},
+"height": {
+"value": "0",
+"db": [
+"height",
+"Height"
+]
+},
+"highlightbackground": {
+"value": "SystemButtonFace",
+"db": [
+"highlightBackground",
+"HighlightBackground"
+]
+},
+"highlightcolor": {
+"value": "SystemWindowFrame",
+"db": [
+"highlightColor",
+"HighlightColor"
+]
+},
+"highlightthickness": {
+"value": "0",
+"db": [
+"highlightThickness",
+"HighlightThickness"
+]
+},
+"image": {
+"value": "",
+"db": [
+"image",
+"Image"
+]
+},
+"justify": {
+"value": "center",
+"db": [
+"justify",
+"Justify"
+]
+},
+"padx": {
+"value": "1",
+"db": [
+"padX",
+"Pad"
+]
+},
+"pady": {
+"value": "1",
+"db": [
+"padY",
+"Pad"
+]
+},
+"relief": {
+"value": "flat",
+"db": [
+"relief",
+"Relief"
+]
+},
+"state": {
+"value": "normal",
+"db": [
+"state",
+"State"
+]
+},
+"takefocus": {
+"value": "0",
+"db": [
+"takeFocus",
+"TakeFocus"
+]
+},
+"text": {
+"value": "",
+"db": [
+"text",
+"Text"
+]
+},
+"textvariable": {
+"value": "",
+"db": [
+"textVariable",
+"Variable"
+]
+},
+"underline": {
+"value": "-1",
+"db": [
+"underline",
+"Underline"
+]
+},
+"width": {
+"value": "0",
+"db": [
+"width",
+"Width"
+]
+},
+"wraplength": {
+"value": "0",
+"db": [
+"wrapLength",
+"WrapLength"
+]
+}
+}
+},
+"Button": {
+"class": "Button",
+"options": {
+"activebackground": {
+"value": "SystemButtonFace",
+"db": [
+"activeBackground",
+"Foreground"
+]
+},
+"activeforeground": {
+"value": "SystemButtonText",
+"db": [
+"activeForeground",
+"Background"
+]
+},
+"anchor": {
+"value": "center",
+"db": [
+"anchor",
+"Anchor"
+]
+},
+"background": {
+"value": "SystemButtonFace",
+"db": [
+"background",
+"Background"
+]
+},
+"bd": {
+"alias": "borderwidth"
+},
+"bg": {
+"alias": "background"
+},
+"bitmap": {
+"value": "",
+"db": [
+"bitmap",
+"Bitmap"
+]
+},
+"borderwidth": {
+"value": "2",
+"db": [
+"borderWidth",
+"BorderWidth"
+]
+},
+"command": {
+"value": "",
+"db": [
+"command",
+"Command"
+]
+},
+"compound": {
+"value": "none",
+"db": [
+"compound",
+"Compound"
+]
+},
+"cursor": {
+"value": "",
+"db": [
+"cursor",
+"Cursor"
+]
+},
+"default": {
+"value": "disabled",
+"db": [
+"default",
+"Default"
+]
+},
+"disabledforeground": {
+"value": "SystemDisabledText",
+"db": [
+"disabledForeground",
+"DisabledForeground"
+]
+},
+"fg": {
+"alias": "foreground"
+},
+"font": {
+"value": "TkDefaultFont",
+"db": [
+"font",
+"Font"
+]
+},
+"foreground": {
+"value": "SystemButtonText",
+"db": [
+"foreground",
+"Foreground"
+]
+},
+"height": {
+"value": "0",
+"db": [
+"height",
+"Height"
+]
+},
+"highlightbackground": {
+"value": "SystemButtonFace",
+"db": [
+"highlightBackground",
+"HighlightBackground"
+]
+},
+"highlightcolor": {
+"value": "SystemWindowFrame",
+"db": [
+"highlightColor",
+"HighlightColor"
+]
+},
+"highlightthickness": {
+"value": "1",
+"db": [
+"highlightThickness",
+"HighlightThickness"
+]
+},
+"image": {
+"value": "",
+"db": [
+"image",
+"Image"
+]
+},
+"justify": {
+"value": "center",
+"db": [
+"justify",
+"Justify"
+]
+},
+"overrelief": {
+"value": "",
+"db": [
+"overRelief",
+"OverRelief"
+]
+},
+"padx": {
+"value": "1",
+"db": [
+"padX",
+"Pad"
+]
+},
+"pady": {
+"value": "1",
+"db": [
+"padY",
+"Pad"
+]
+},
+"relief": {
+"value": "raised",
+"db": [
+"relief",
+"Relief"
+]
+},
+"repeatdelay": {
+"value": "0",
+"db": [
+"repeatDelay",
+"RepeatDelay"
+]
+},
+"repeatinterval": {
+"value": "0",
+"db": [
+"repeatInterval",
+"RepeatInterval"
+]
+},
+"state": {
+"value": "normal",
+"db": [
+"state",
+"State"
+]
+},
+"takefocus": {
+"value": "",
+"db": [
+"takeFocus",
+"TakeFocus"
+]
+},
+"text": {
+"value": "",
+"db": [
+"text",
+"Text"
+]
+},
+"textvariable": {
+"value": "",
+"db": [
+"textVariable",
+"Variable"
+]
+},
+"underline": {
+"value": "-1",
+"db": [
+"underline",
+"Underline"
+]
+},
+"width": {
+"value": "0",
+"db": [
+"width",
+"Width"
+]
+},
+"wraplength": {
+"value": "0",
+"db": [
+"wrapLength",
+"WrapLength"
+]
+}
+}
+},
+"Checkbutton": {
+"class": "Checkbutton",
+"options": {
+"activebackground": {
+"value": "SystemButtonFace",
+"db": [
+"activeBackground",
+"Foreground"
+]
+},
+"activeforeground": {
+"value": "SystemWindowText",
+"db": [
+"activeForeground",
+"Background"
+]
+},
+"anchor": {
+"value": "center",
+"db": [
+"anchor",
+"Anchor"
+]
+},
+"background": {
+"value": "SystemButtonFace",
+"db": [
+"background",
+"Background"
+]
+},
+"bd": {
+"alias": "borderwidth"
+},
+"bg": {
+"alias": "background"
+},
+"bitmap": {
+"value": "",
+"db": [
+"bitmap",
+"Bitmap"
+]
+},
+"borderwidth": {
+"value": "2",
+"db": [
+"borderWidth",
+"BorderWidth"
+]
+},
+"command": {
+"value": "",
+"db": [
+"command",
+"Command"
+]
+},
+"compound": {
+"value": "none",
+"db": [
+"compound",
+"Compound"
+]
+},
+"cursor": {
+"value": "",
+"db": [
+"cursor",
+"Cursor"
+]
+},
+"disabledforeground": {
+"value": "SystemDisabledText",
+"db": [
+"disabledForeground",
+"DisabledForeground"
+]
+},
+"fg": {
+"alias": "foreground"
+},
+"font": {
+"value": "TkDefaultFont",
+"db": [
+"font",
+"Font"
+]
+},
+"foreground": {
+"value": "SystemWindowText",
+"db": [
+"foreground",
+"Foreground"
+]
+},
+"height": {
+"value": "0",
+"db": [
+"height",
+"Height"
+]
+},
+"highlightbackground": {
+"value": "SystemButtonFace",
+"db": [
+"highlightBackground",
+"HighlightBackground"
+]
+},
+"highlightcolor": {
+"value": "SystemWindowFrame",
+"db": [
+"highlightColor",
+"HighlightColor"
+]
+},
+"highlightthickness": {
+"value": "1",
+"db": [
+"highlightThickness",
+"HighlightThickness"
+]
+},
+"image": {
+"value": "",
+"db": [
+"image",
+"Image"
+]
+},
+"indicatoron": {
+"value": "1",
+"db": [
+"indicatorOn",
+"IndicatorOn"
+]
+},
+"justify": {
+"value": "center",
+"db": [
+"justify",
+"Justify"
+]
+},
+"offrelief": {
+"value": "raised",
+"db": [
+"offRelief",
+"OffRelief"
+]
+},
+"offvalue": {
+"value": "0",
+"db": [
+"offValue",
+"Value"
+]
+},
+"onvalue": {
+"value": "1",
+"db": [
+"onValue",
+"Value"
+]
+},
+"overrelief": {
+"value": "",
+"db": [
+"overRelief",
+"OverRelief"
+]
+},
+"padx": {
+"value": "1",
+"db": [
+"padX",
+"Pad"
+]
+},
+"pady": {
+"value": "1",
+"db": [
+"padY",
+"Pad"
+]
+},
+"relief": {
+"value": "flat",
+"db": [
+"relief",
+"Relief"
+]
+},
+"selectcolor": {
+"value": "SystemWindow",
+"db": [
+"selectColor",
+"Background"
+]
+},
+"selectimage": {
+"value": "",
+"db": [
+"selectImage",
+"SelectImage"
+]
+},
+"state": {
+"value": "normal",
+"db": [
+"state",
+"State"
+]
+},
+"takefocus": {
+"value": "",
+"db": [
+"takeFocus",
+"TakeFocus"
+]
+},
+"text": {
+"value": "",
+"db": [
+"text",
+"Text"
+]
+},
+"textvariable": {
+"value": "",
+"db": [
+"textVariable",
+"Variable"
+]
+},
+"tristateimage": {
+"value": "",
+"db": [
+"tristateImage",
+"TristateImage"
+]
+},
+"tristatevalue": {
+"value": "",
+"db": [
+"tristateValue",
+"TristateValue"
+]
+},
+"underline": {
+"value": "-1",
+"db": [
+"underline",
+"Underline"
+]
+},
+"variable": {
+"value": "!checkbutton-1",
+"db": [
+"variable",
+"Variable"
+]
+},
+"width": {
+"value": "0",
+"db": [
+"width",
+"Width"
+]
+},
+"wraplength": {
+"value": "0",
+"db": [
+"wrapLength",
+"WrapLength"
+]
+}
+}
+},
+"Radiobutton": {
+"class": "Radiobutton",
+"options": {
+"activebackground": {
+"value": "SystemButtonFace",
+"db": [
+"activeBackground",
+"Foreground"
+]
+},
+"activeforeground": {
+"value": "SystemWindowText",
+"db": [
+"activeForeground",
+"Background"
+]
+},
+"anchor": {
+"value": "center",
+"db": [
+"anchor",
+"Anchor"
+]
+},
+"background": {
+"value": "SystemButtonFace",
+"db": [
+"background",
+"Background"
+]
+},
+"bd": {
+"alias": "borderwidth"
+},
+"bg": {
+"alias": "background"
+},
+"bitmap": {
+"value": "",
+"db": [
+"bitmap",
+"Bitmap"
+]
+},
+"borderwidth": {
+"value": "2",
+"db": [
+"borderWidth",
+"BorderWidth"
+]
+},
+"command": {
+"value": "",
+"db": [
+"command",
+"Command"
+]
+},
+"compound": {
+"value": "none",
+"db": [
+"compound",
+"Compound"
+]
+},
+"cursor": {
+"value": "",
+"db": [
+"cursor",
+"Cursor"
+]
+},
+"disabledforeground": {
+"value": "SystemDisabledText",
+"db": [
+"disabledForeground",
+"DisabledForeground"
+]
+},
+"fg": {
+"alias": "foreground"
+},
+"font": {
+"value": "TkDefaultFont",
+"db": [
+"font",
+"Font"
+]
+},
+"foreground": {
+"value": "SystemWindowText",
+"db": [
+"foreground",
+"Foreground"
+]
+},
+"height": {
+"value": "0",
+"db": [
+"height",
+"Height"
+]
+},
+"highlightbackground": {
+"value": "SystemButtonFace",
+"db": [
+"highlightBackground",
+"HighlightBackground"
+]
+},
+"highlightcolor": {
+"value": "SystemWindowFrame",
+"db": [
+"highlightColor",
+"HighlightColor"
+]
+},
+"highlightthickness": {
+"value": "1",
+"db": [
+"highlightThickness",
+"HighlightThickness"
+]
+},
+"image": {
+"value": "",
+"db": [
+"image",
+"Image"
+]
+},
+"indicatoron": {
+"value": "1",
+"db": [
+"indicatorOn",
+"IndicatorOn"
+]
+},
+"justify": {
+"value": "center",
+"db": [
+"justify",
+"Justify"
+]
+},
+"offrelief": {
+"value": "raised",
+"db": [
+"offRelief",
+"OffRelief"
+]
+},
+"overrelief": {
+"value": "",
+"db": [
+"overRelief",
+"OverRelief"
+]
+},
+"padx": {
+"value": "1",
+"db": [
+"padX",
+"Pad"
+]
+},
+"pady": {
+"value": "1",
+"db": [
+"padY",
+"Pad"
+]
+},
+"relief": {
+"value": "flat",
+"db": [
+"relief",
+"Relief"
+]
+},
+"selectcolor": {
+"value": "SystemWindow",
+"db": [
+"selectColor",
+"Background"
+]
+},
+"selectimage": {
+"value": "",
+"db": [
+"selectImage",
+"SelectImage"
+]
+},
+"state": {
+"value": "normal",
+"db": [
+"state",
+"State"
+]
+},
+"takefocus": {
+"value": "",
+"db": [
+"takeFocus",
+"TakeFocus"
+]
+},
+"text": {
+"value": "",
+"db": [
+"text",
+"Text"
+]
+},
+"textvariable": {
+"value": "",
+"db": [
+"textVariable",
+"Variable"
+]
+},
+"tristateimage": {
+"value": "",
+"db": [
+"tristateImage",
+"TristateImage"
+]
+},
+"tristatevalue": {
+"value": "",
+"db": [
+"tristateValue",
+"TristateValue"
+]
+},
+"underline": {
+"value": "-1",
+"db": [
+"underline",
+"Underline"
+]
+},
+"value": {
+"value": "",
+"db": [
+"value",
+"Value"
+]
+},
+"variable": {
+"value": "selectedButton",
+"db": [
+"variable",
+"Variable"
+]
+},
+"width": {
+"value": "0",
+"db": [
+"width",
+"Width"
+]
+},
+"wraplength": {
+"value": "0",
+"db": [
+"wrapLength",
+"WrapLength"
+]
+}
+}
+},
+"Scale": {
+"class": "Scale",
+"options": {
+"activebackground": {
+"value": "SystemButtonFace",
+"db": [
+"activeBackground",
+"Foreground"
+]
+},
+"background": {
+"value": "SystemButtonFace",
+"db": [
+"background",
+"Background"
+]
+},
+"bigincrement": {
+"value": "0.0",
+"db": [
+"bigIncrement",
+"BigIncrement"
+]
+},
+"bd": {
+"alias": "borderwidth"
+},
+"bg": {
+"alias": "background"
+},
+"borderwidth": {
+"value": "1",
+"db": [
+"borderWidth",
+"BorderWidth"
+]
+},
+"command": {
+"value": "",
+"db": [
+"command",
+"Command"
+]
+},
+"cursor": {
+"value": "",
+"db": [
+"cursor",
+"Cursor"
+]
+},
+"digits": {
+"value": "0",
+"db": [
+"digits",
+"Digits"
+]
+},
+"fg": {
+"alias": "foreground"
+},
+"font": {
+"value": "TkDefaultFont",
+"db": [
+"font",
+"Font"
+]
+},
+"foreground": {
+"value": "SystemButtonText",
+"db": [
+"foreground",
+"Foreground"
+]
+},
+"from": {
+"value": "0.0",
+"db": [
+"from",
+"From"
+]
+},
+"highlightbackground": {
+"value": "SystemButtonFace",
+"db": [
+"highlightBackground",
+"HighlightBackground"
+]
+},
+"highlightcolor": {
+"value": "SystemWindowFrame",
+"db": [
+"highlightColor",
+"HighlightColor"
+]
+},
+"highlightthickness": {
+"value": "2",
+"db": [
+"highlightThickness",
+"HighlightThickness"
+]
+},
+"label": {
+"value": "",
+"db": [
+"label",
+"Label"
+]
+},
+"length": {
+"value": "100",
+"db": [
+"length",
+"Length"
+]
+},
+"orient": {
+"value": "vertical",
+"db": [
+"orient",
+"Orient"
+]
+},
+"relief": {
+"value": "flat",
+"db": [
+"relief",
+"Relief"
+]
+},
+"repeatdelay": {
+"value": "300",
+"db": [
+"repeatDelay",
+"RepeatDelay"
+]
+},
+"repeatinterval": {
+"value": "100",
+"db": [
+"repeatInterval",
+"RepeatInterval"
+]
+},
+"resolution": {
+"value": "1.0",
+"db": [
+"resolution",
+"Resolution"
+]
+},
+"showvalue": {
+"value": "1",
+"db": [
+"showValue",
+"ShowValue"
+]
+},
+"sliderlength": {
+"value": "30",
+"db": [
+"sliderLength",
+"SliderLength"
+]
+},
+"sliderrelief": {
+"value": "raised",
+"db": [
+"sliderRelief",
+"SliderRelief"
+]
+},
+"state": {
+"value": "normal",
+"db": [
+"state",
+"State"
+]
+},
+"takefocus": {
+"value": "",
+"db": [
+"takeFocus",
+"TakeFocus"
+]
+},
+"tickinterval": {
+"value": "0.0",
+"db": [
+"tickInterval",
+"TickInterval"
+]
+},
+"to": {
+"value": "100.0",
+"db": [
+"to",
+"To"
+]
+},
+"troughcolor": {
+"value": "SystemScrollbar",
+"db": [
+"troughColor",
+"Background"
+]
+},
+"variable": {
+"value": "",
+"db": [
+"variable",
+"Variable"
+]
+},
+"width": {
+"value": "15",
+"db": [
+"width",
+"Width"
+]
+}
+}
+},
+"Entry": {
+"class": "Entry",
+"options": {
+"background": {
+"value": "SystemWindow",
+"db": [
+"background",
+"Background"
+]
+},
+"bd": {
+"alias": "borderwidth"
+},
+"bg": {
+"alias": "background"
+},
+"borderwidth": {
+"value": "1",
+"db": [
+"borderWidth",
+"BorderWidth"
+]
+},
+"cursor": {
+"value": "xterm",
+"db": [
+"cursor",
+"Cursor"
+]
+},
+"disabledbackground": {
+"value": "SystemButtonFace",
+"db": [
+"disabledBackground",
+"DisabledBackground"
+]
+},
+"disabledforeground": {
+"value": "SystemDisabledText",
+"db": [
+"disabledForeground",
+"DisabledForeground"
+]
+},
+"exportselection": {
+"value": "1",
+"db": [
+"exportSelection",
+"ExportSelection"
+]
+},
+"fg": {
+"alias": "foreground"
+},
+"font": {
+"value": "TkTextFont",
+"db": [
+"font",
+"Font"
+]
+},
+"foreground": {
+"value": "SystemWindowText",
+"db": [
+"foreground",
+"Foreground"
+]
+},
+"highlightbackground": {
+"value": "SystemButtonFace",
+"db": [
+"highlightBackground",
+"HighlightBackground"
+]
+},
+"highlightcolor": {
+"value": "SystemWindowFrame",
+"db": [
+"highlightColor",
+"HighlightColor"
+]
+},
+"highlightthickness": {
+"value": "0",
+"db": [
+"highlightThickness",
+"HighlightThickness"
+]
+},
+"insertbackground": {
+"value": "SystemWindowText",
+"db": [
+"insertBackground",
+"Foreground"
+]
+},
+"insertborderwidth": {
+"value": "0",
+"db": [
+"insertBorderWidth",
+"BorderWidth"
+]
+},
+"insertofftime": {
+"value": "300",
+"db": [
+"insertOffTime",
+"OffTime"
+]
+},
+"insertontime": {
+"value": "600",
+"db": [
+"insertOnTime",
+"OnTime"
+]
+},
+"insertwidth": {
+"value": "2",
+"db": [
+"insertWidth",
+"InsertWidth"
+]
+},
+"invalidcommand": {
+"value": "",
+"db": [
+"invalidCommand",
+"InvalidCommand"
+]
+},
+"invcmd": {
+"alias": "invalidcommand"
+},
+"justify": {
+"value": "left",
+"db": [
+"justify",
+"Justify"
+]
+},
+"readonlybackground": {
+"value": "SystemButtonFace",
+"db": [
+"readonlyBackground",
+"ReadonlyBackground"
+]
+},
+"relief": {
+"value": "sunken",
+"db": [
+"relief",
+"Relief"
+]
+},
+"selectbackground": {
+"value": "SystemHighlight",
+"db": [
+"selectBackground",
+"Foreground"
+]
+},
+"selectborderwidth": {
+"value": "0",
+"db": [
+"selectBorderWidth",
+"BorderWidth"
+]
+},
+"selectforeground": {
+"value": "SystemHighlightText",
+"db": [
+"selectForeground",
+"Background"
+]
+},
+"show": {
+"value": "",
+"db": [
+"show",
+"Show"
+]
+},
+"state": {
+"value": "normal",
+"db": [
+"state",
+"State"
+]
+},
+"takefocus": {
+"value": "",
+"db": [
+"takeFocus",
+"TakeFocus"
+]
+},
+"textvariable": {
+"value": "",
+"db": [
+"textVariable",
+"Variable"
+]
+},
+"validate": {
+"value": "none",
+"db": [
+"validate",
+"Validate"
+]
+},
+"validatecommand": {
+"value": "",
+"db": [
+"validateCommand",
+"ValidateCommand"
+]
+},
+"vcmd": {
+"alias": "validatecommand"
+},
+"width": {
+"value": "20",
+"db": [
+"width",
+"Width"
+]
+},
+"xscrollcommand": {
+"value": "",
+"db": [
+"xScrollCommand",
+"ScrollCommand"
+]
+}
+}
+},
+"LabelFrame": {
+"class": "Labelframe",
+"options": {
+"bd": {
+"alias": "borderwidth"
+},
+"borderwidth": {
+"value": "2",
+"db": [
+"borderWidth",
+"BorderWidth"
+]
+},
+"class": {
+"value": "Labelframe",
+"db": [
+"class",
+"Class"
+]
+},
+"fg": {
+"alias": "foreground"
+},
+"font": {
+"value": "TkDefaultFont",
+"db": [
+"font",
+"Font"
+]
+},
+"foreground": {
+"value": "SystemButtonText",
+"db": [
+"foreground",
+"Foreground"
+]
+},
+"labelanchor": {
+"value": "nw",
+"db": [
+"labelAnchor",
+"LabelAnchor"
+]
+},
+"labelwidget": {
+"value": "",
+"db": [
+"labelWidget",
+"LabelWidget"
+]
+},
+"relief": {
+"value": "groove",
+"db": [
+"relief",
+"Relief"
+]
+},
+"text": {
+"value": "",
+"db": [
+"text",
+"Text"
+]
+},
+"background": {
+"value": "SystemButtonFace",
+"db": [
+"background",
+"Background"
+]
+},
+"bg": {
+"alias": "background"
+},
+"colormap": {
+"value": "",
+"db": [
+"colormap",
+"Colormap"
+]
+},
+"container": {
+"value": "0",
+"db": [
+"container",
+"Container"
+]
+},
+"cursor": {
+"value": "",
+"db": [
+"cursor",
+"Cursor"
+]
+},
+"height": {
+"value": "0",
+"db": [
+"height",
+"Height"
+]
+},
+"highlightbackground": {
+"value": "SystemButtonFace",
+"db": [
+"highlightBackground",
+"HighlightBackground"
+]
+},
+"highlightcolor": {
+"value": "SystemWindowFrame",
+"db": [
+"highlightColor",
+"HighlightColor"
+]
+},
+"highlightthickness": {
+"value": "0",
+"db": [
+"highlightThickness",
+"HighlightThickness"
+]
+},
+"padx": {
+"value": "0",
+"db": [
+"padX",
+"Pad"
+]
+},
+"pady": {
+"value": "0",
+"db": [
+"padY",
+"Pad"
+]
+},
+"takefocus": {
+"value": "0",
+"db": [
+"takeFocus",
+"TakeFocus"
+]
+},
+"visual": {
+"value": "",
+"db": [
+"visual",
+"Visual"
+]
+},
+"width": {
+"value": "0",
+"db": [
+"width",
+"Width"
+]
+}
+}
+},
+"Canvas": {
+"class": "Canvas",
+"options": {
+"background": {
+"value": "SystemButtonFace",
+"db": [
+"background",
+"Background"
+]
+},
+"bd": {
+"alias": "borderwidth"
+},
+"bg": {
+"alias": "background"
+},
+"borderwidth": {
+"value": "0",
+"db": [
+"borderWidth",
+"BorderWidth"
+]
+},
+"closeenough": {
+"value": "1.0",
+"db": [
+"closeEnough",
+"CloseEnough"
+]
+},
+"confine": {
+"value": "1",
+"db": [
+"confine",
+"Confine"
+]
+},
+"cursor": {
+"value": "",
+"db": [
+"cursor",
+"Cursor"
+]
+},
+"height": {
+"value": "265",
+"db": [
+"height",
+"Height"
+]
+},
+"highlightbackground": {
+"value": "SystemButtonFace",
+"db": [
+"highlightBackground",
+"HighlightBackground"
+]
+},
+"highlightcolor": {
+"value": "SystemWindowFrame",
+"db": [
+"highlightColor",
+"HighlightColor"
+]
+},
+"highlightthickness": {
+"value": "2",
+"db": [
+"highlightThickness",
+"HighlightThickness"
+]
+},
+"insertbackground": {
+"value": "SystemButtonText",
+"db": [
+"insertBackground",
+"Foreground"
+]
+},
+"insertborderwidth": {
+"value": "0",
+"db": [
+"insertBorderWidth",
+"BorderWidth"
+]
+},
+"insertofftime": {
+"value": "300",
+"db": [
+"insertOffTime",
+"OffTime"
+]
+},
+"insertontime": {
+"value": "600",
+"db": [
+"insertOnTime",
+"OnTime"
+]
+},
+"insertwidth": {
+"value": "2",
+"db": [
+"insertWidth",
+"InsertWidth"
+]
+},
+"offset": {
+"value": "0,0",
+"db": [
+"offset",
+"Offset"
+]
+},
+"relief": {
+"value": "flat",
+"db": [
+"relief",
+"Relief"
+]
+},
+"scrollregion": {
+"value": "",
+"db": [
+"scrollRegion",
+"ScrollRegion"
+]
+},
+"selectbackground": {
+"value": "SystemHighlight",
+"db": [
+"selectBackground",
+"Foreground"
+]
+},
+"selectborderwidth": {
+"value": "1",
+"db": [
+"selectBorderWidth",
+"BorderWidth"
+]
+},
+"selectforeground": {
+"value": "SystemHighlightText",
+"db": [
+"selectForeground",
+"Background"
+]
+},
+"state": {
+"value": "normal",
+"db": [
+"state",
+"State"
+]
+},
+"takefocus": {
+"value": "",
+"db": [
+"takeFocus",
+"TakeFocus"
+]
+},
+"width": {
+"value": "378",
+"db": [
+"width",
+"Width"
+]
+},
+"xscrollcommand": {
+"value": "",
+"db": [
+"xScrollCommand",
+"ScrollCommand"
+]
+},
+"xscrollincrement": {
+"value": "0",
+"db": [
+"xScrollIncrement",
+"ScrollIncrement"
+]
+},
+"yscrollcommand": {
+"value": "",
+"db": [
+"yScrollCommand",
+"ScrollCommand"
+]
+},
+"yscrollincrement": {
+"value": "0",
+"db": [
+"yScrollIncrement",
+"ScrollIncrement"
+]
+}
+}
+},
+"Text": {
+"class": "Text",
+"options": {
+"autoseparators": {
+"value": "1",
+"db": [
+"autoSeparators",
+"AutoSeparators"
+]
+},
+"background": {
+"value": "SystemWindow",
+"db": [
+"background",
+"Background"
+]
+},
+"bd": {
+"alias": "borderwidth"
+},
+"bg": {
+"alias": "background"
+},
+"blockcursor": {
+"value": "0",
+"db": [
+"blockCursor",
+"BlockCursor"
+]
+},
+"borderwidth": {
+"value": "1",
+"db": [
+"borderWidth",
+"BorderWidth"
+]
+},
+"cursor": {
+"value": "xterm",
+"db": [
+"cursor",
+"Cursor"
+]
+},
+"endline": {
+"value": "",
+"db": [
+"",
+""
+]
+},
+"exportselection": {
+"value": "1",
+"db": [
+"exportSelection",
+"ExportSelection"
+]
+},
+"fg": {
+"alias": "foreground"
+},
+"font": {
+"value": "TkFixedFont",
+"db": [
+"font",
+"Font"
+]
+},
+"foreground": {
+"value": "SystemWindowText",
+"db": [
+"foreground",
+"Foreground"
+]
+},
+"height": {
+"value": "24",
+"db": [
+"height",
+"Height"
+]
+},
+"highlightbackground": {
+"value": "SystemButtonFace",
+"db": [
+"highlightBackground",
+"HighlightBackground"
+]
+},
+"highlightcolor": {
+"value": "SystemWindowFrame",
+"db": [
+"highlightColor",
+"HighlightColor"
+]
+},
+"highlightthickness": {
+"value": "0",
+"db": [
+"highlightThickness",
+"HighlightThickness"
+]
+},
+"inactiveselectbackground": {
+"value": "",
+"db": [
+"inactiveSelectBackground",
+"Foreground"
+]
+},
+"insertbackground": {
+"value": "SystemWindowText",
+"db": [
+"insertBackground",
+"Foreground"
+]
+},
+"insertborderwidth": {
+"value": "0",
+"db": [
+"insertBorderWidth",
+"BorderWidth"
+]
+},
+"insertofftime": {
+"value": "300",
+"db": [
+"insertOffTime",
+"OffTime"
+]
+},
+"insertontime": {
+"value": "600",
+"db": [
+"insertOnTime",
+"OnTime"
+]
+},
+"insertunfocussed": {
+"value": "none",
+"db": [
+"insertUnfocussed",
+"InsertUnfocussed"
+]
+},
+"insertwidth": {
+"value": "2",
+"db": [
+"insertWidth",
+"InsertWidth"
+]
+},
+"maxundo": {
+"value": "0",
+"db": [
+"maxUndo",
+"MaxUndo"
+]
+},
+"padx": {
+"value": "1",
+"db": [
+"padX",
+"Pad"
+]
+},
+"pady": {
+"value": "1",
+"db": [
+"padY",
+"Pad"
+]
+},
+"relief": {
+"value": "sunken",
+"db": [
+"relief",
+"Relief"
+]
+},
+"selectbackground": {
+"value": "SystemHighlight",
+"db": [
+"selectBackground",
+"Foreground"
+]
+},
+"selectborderwidth": {
+"value": "0",
+"db": [
+"selectBorderWidth",
+"BorderWidth"
+]
+},
+"selectforeground": {
+"value": "SystemHighlightText",
+"db": [
+"selectForeground",
+"Background"
+]
+},
+"setgrid": {
+"value": "0",
+"db": [
+"setGrid",
+"SetGrid"
+]
+},
+"spacing1": {
+"value": "0",
+"db": [
+"spacing1",
+"Spacing"
+]
+},
+"spacing2": {
+"value": "0",
+"db": [
+"spacing2",
+"Spacing"
+]
+},
+"spacing3": {
+"value": "0",
+"db": [
+"spacing3",
+"Spacing"
+]
+},
+"startline": {
+"value": "",
+"db": [
+"",
+""
+]
+},
+"state": {
+"value": "normal",
+"db": [
+"state",
+"State"
+]
+},
+"tabs": {
+"value": "",
+"db": [
+"tabs",
+"Tabs"
+]
+},
+"tabstyle": {
+"value": "tabular",
+"db": [
+"tabStyle",
+"TabStyle"
+]
+},
+"takefocus": {
+"value": "",
+"db": [
+"takeFocus",
+"TakeFocus"
+]
+},
+"undo": {
+"value": "0",
+"db": [
+"undo",
+"Undo"
+]
+},
+"width": {
+"value": "80",
+"db": [
+"width",
+"Width"
+]
+},
+"wrap": {
+"value": "char",
+"db": [
+"wrap",
+"Wrap"
+]
+},
+"xscrollcommand": {
+"value": "",
+"db": [
+"xScrollCommand",
+"ScrollCommand"
+]
+},
+"yscrollcommand": {
+"value": "",
+"db": [
+"yScrollCommand",
+"ScrollCommand"
+]
+}
+}
+},
+"ttk.Combobox": {
+"class": "TCombobox",
+"options": {
+"height": {
+"value": "10",
+"db": [
+"height",
+"Height"
+]
+},
+"postcommand": {
+"value": "",
+"db": [
+"postCommand",
+"PostCommand"
+]
+},
+"values": {
+"value": "",
+"db": [
+"values",
+"Values"
+]
+},
+"exportselection": {
+"value": "1",
+"db": [
+"exportSelection",
+"ExportSelection"
+]
+},
+"font": {
+"value": "TkTextFont",
+"db": [
+"font",
+"Font"
+]
+},
+"invalidcommand": {
+"value": "",
+"db": [
+"invalidCommand",
+"InvalidCommand"
+]
+},
+"justify": {
+"value": "left",
+"db": [
+"justify",
+"Justify"
+]
+},
+"show": {
+"value": "",
+"db": [
+"show",
+"Show"
+]
+},
+"state": {
+"value": "normal",
+"db": [
+"state",
+"State"
+]
+},
+"textvariable": {
+"value": "",
+"db": [
+"textVariable",
+"Variable"
+]
+},
+"validate": {
+"value": "none",
+"db": [
+"validate",
+"Validate"
+]
+},
+"validatecommand": {
+"value": "",
+"db": [
+"validateCommand",
+"ValidateCommand"
+]
+},
+"width": {
+"value": "20",
+"db": [
+"width",
+"Width"
+]
+},
+"xscrollcommand": {
+"value": "",
+"db": [
+"xScrollCommand",
+"ScrollCommand"
+]
+},
+"foreground": {
+"value": "",
+"db": [
+"textColor",
+"TextColor"
+]
+},
+"background": {
+"value": "",
+"db": [
+"windowColor",
+"WindowColor"
+]
+},
+"takefocus": {
+"value": "ttk::takefocus",
+"db": [
+"takeFocus",
+"TakeFocus"
+]
+},
+"cursor": {
+"value": "",
+"db": [
+"cursor",
+"Cursor"
+]
+},
+"style": {
+"value": "",
+"db": [
+"style",
+"Style"
+]
+},
+"class": {
+"value": "",
+"db": [
+"",
+""
+]
+}
+}
+},
+"ttk.Scrollbar": {
+"class": "TScrollbar",
+"options": {
+"command": {
+"value": "",
+"db": [
+"command",
+"Command"
+]
+},
+"orient": {
+"value": "vertical",
+"db": [
+"orient",
+"Orient"
+]
+},
+"takefocus": {
+"value": "",
+"db": [
+"takeFocus",
+"TakeFocus"
+]
+},
+"cursor": {
+"value": "",
+"db": [
+"cursor",
+"Cursor"
+]
+},
+"style": {
+"value": "",
+"db": [
+"style",
+"Style"
+]
+},
+"class": {
+"value": "",
+"db": [
+"",
+""
+]
+}
+}
+},
+"ttk.Progressbar": {
+"class": "TProgressbar",
+"options": {
+"orient": {
+"value": "horizontal",
+"db": [
+"orient",
+"Orient"
+]
+},
+"length": {
+"value": "100",
+"db": [
+"length",
+"Length"
+]
+},
+"mode": {
+"value": "determinate",
+"db": [
+"mode",
+"ProgressMode"
+]
+},
+"maximum": {
+"value": "100",
+"db": [
+"maximum",
+"Maximum"
+]
+},
+"variable": {
+"value": "",
+"db": [
+"variable",
+"Variable"
+]
+},
+"value": {
+"value": "0.0",
+"db": [
+"value",
+"Value"
+]
+},
+"phase": {
+"value": "0",
+"db": [
+"phase",
+"Phase"
+]
+},
+"takefocus": {
+"value": "",
+"db": [
+"takeFocus",
+"TakeFocus"
+]
+},
+"cursor": {
+"value": "",
+"db": [
+"cursor",
+"Cursor"
+]
+},
+"style": {
+"value": "",
+"db": [
+"style",
+"Style"
+]
+},
+"class": {
+"value": "",
+"db": [
+"",
+""
+]
+}
+}
+},
+"ttk.Frame": {
+"class": "TFrame",
+"options": {
+"borderwidth": {
+"value": "",
+"db": [
+"borderWidth",
+"BorderWidth"
+]
+},
+"padding": {
+"value": "",
+"db": [
+"padding",
+"Pad"
+]
+},
+"relief": {
+"value": "",
+"db": [
+"relief",
+"Relief"
+]
+},
+"width": {
+"value": "0",
+"db": [
+"width",
+"Width"
+]
+},
+"height": {
+"value": "0",
+"db": [
+"height",
+"Height"
+]
+},
+"takefocus": {
+"value": "",
+"db": [
+"takeFocus",
+"TakeFocus"
+]
+},
+"cursor": {
+"value": "",
+"db": [
+"cursor",
+"Cursor"
+]
+},
+"style": {
+"value": "",
+"db": [
+"style",
+"Style"
+]
+},
+"class": {
+"value": "",
+"db": [
+"",
+""
+]
+}
+}
+},
+"ttk.Label": {
+"class": "TLabel",
+"options": {
+"background": {
+"value": "",
+"db": [
+"frameColor",
+"FrameColor"
+]
+},
+"foreground": {
+"value": "",
+"db": [
+"textColor",
+"TextColor"
+]
+},
+"font": {
+"value": "",
+"db": [
+"font",
+"Font"
+]
+},
+"borderwidth": {
+"value": "",
+"db": [
+"borderWidth",
+"BorderWidth"
+]
+},
+"relief": {
+"value": "",
+"db": [
+"relief",
+"Relief"
+]
+},
+"anchor": {
+"value": "w",
+"db": [
+"anchor",
+"Anchor"
+]
+},
+"justify": {
+"value": "left",
+"db": [
+"justify",
+"Justify"
+]
+},
+"wraplength": {
+"value": "",
+"db": [
+"wrapLength",
+"WrapLength"
+]
+},
+"takefocus": {
+"value": "",
+"db": [
+"takeFocus",
+"TakeFocus"
+]
+},
+"text": {
+"value": "",
+"db": [
+"text",
+"Text"
+]
+},
+"textvariable": {
+"value": "",
+"db": [
+"textVariable",
+"Variable"
+]
+},
+"underline": {
+"value": "-1",
+"db": [
+"underline",
+"Underline"
+]
+},
+"width": {
+"value": "",
+"db": [
+"width",
+"Width"
+]
+},
+"image": {
+"value": "",
+"db": [
+"image",
+"Image"
+]
+},
+"compound": {
+"value": "",
+"db": [
+"compound",
+"Compound"
+]
+},
+"padding": {
+"value": "",
+"db": [
+"padding",
+"Pad"
+]
+},
+"state": {
+"value": "normal",
+"db": [
+"state",
+"State"
+]
+},
+"cursor": {
+"value": "",
+"db": [
+"cursor",
+"Cursor"
+]
+},
+"style": {
+"value": "",
+"db": [
+"style",
+"Style"
+]
+},
+"class": {
+"value": "",
+"db": [
+"",
+""
+]
+}
+}
+}
+}

@@ -29,6 +29,14 @@ if __name__ == "__main__" and "--show-kofi" in sys.argv:
     _kofi_main(sys.argv[1:])
     sys.exit(0)
 
+# The interface is drawn by Qt (src/modern_ui). app_start loads this file again as the
+# module "gui" with tkinter replaced, so nothing below runs twice. --old-ui skips it.
+if __name__ == "__main__":
+    import app_start
+    if app_start.wanted(sys.argv[1:]):
+        app_start.run()
+        sys.exit(0)
+
 import queue
 import time
 import json
@@ -97,7 +105,7 @@ print("This program comes with ABSOLUTELY NO WARRANTY; for details type `show w'
 print("This is free software, and you are welcome to redistribute it")
 print("under certain conditions; type `show c' for details.")
 
-APP_VERSION = "v4.0"
+APP_VERSION = "v4.1"
 MAG_TESTER_BUILD_ENABLED = mag_tester_build_enabled()
 
 def _set_current_thread_priority(level):
