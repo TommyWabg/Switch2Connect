@@ -105,7 +105,7 @@ print("This program comes with ABSOLUTELY NO WARRANTY; for details type `show w'
 print("This is free software, and you are welcome to redistribute it")
 print("under certain conditions; type `show c' for details.")
 
-APP_VERSION = "v4.1"
+APP_VERSION = "v4.2"
 MAG_TESTER_BUILD_ENABLED = mag_tester_build_enabled()
 
 def _set_current_thread_priority(level):
@@ -874,15 +874,19 @@ class RecordingEntry(tk.Text):
         self.bindtags(tuple(t for t in self.bindtags() if t != "Text"))
         # tk.Text top-aligns its single line; when fill=Y stretches it to the row height,
         # split the leftover space into equal top/bottom padding so the text is centered.
-        self._line_font = tkFont.Font(font=normal_font)
-        self._applied_pady = -1
         self.bind("<Configure>", self._recenter, add="+")
 
     def _recenter(self, event=None):
         try:
-            pad = max(0, (self.winfo_height() - self._line_font.metrics("linespace")) // 2)
-            if pad != self._applied_pady:
-                self._applied_pady = pad
+            # Ask the widget itself for its line height: the font can change after
+            # creation (UI scale) and a Font copy is rounded to whole points. A value
+            # that is too small would make the row grow without end.
+            # The -1 keeps the entry's own request below the row height, so the entry never
+            # holds the row open and it can shrink again when the UI scale is lowered.
+            current = int(str(self.cget("pady")))
+            line = self.winfo_reqheight() - 2 * current
+            pad = max(0, (self.winfo_height() - line - 1) // 2)
+            if pad != current:
                 super().configure(pady=pad)
         except Exception:
             pass
@@ -4351,6 +4355,9 @@ class ControllerWindow:
                 if was_fallback:
                     logger.info(
                         "WinUHid startup revalidation succeeded; restored configured driver")
+            elif (not available and get_winuhid_status().absent
+                  and CONFIG.replace_stale_v40_driver()):
+                logger.info("Settings left by v4.0 selected WinUHid, which is not installed; saved USBIP PS5")
             elif (not available
                   and getattr(CONFIG, "driver_type", "WinUHid") == "WinUHid"):
                 # Effective fallback for this process only. save_config()
@@ -4384,13 +4391,15 @@ class ControllerWindow:
                 and os.path.exists("C:\\Program Files\\USBip\\usbip.exe"))
             if not usbip_ready:
                 partial = usbip_status.state == USBIP_PARTIAL
+                mode = getattr(CONFIG, "simulation_mode", "PS5")
+                mode = {"Switch1": "Switch 1", "Switch2": "Switch 2"}.get(mode, mode)
                 answer = self.ask_centered_yes_no(
                     "Repair USBIP Driver" if partial else "Install USBIP Driver",
                     (("USBIP is partially installed and cannot be used reliably.\n\n"
                       f"{usbip_status.describe()}\n\nDo you want to remove it now? "
                       "Restart Windows before installing USBIP again.\n")
                      if partial else
-                     "Switch emulation is selected, but the USBIP driver is not installed.\n\n"
+                     f"{mode} emulation is selected, but the USBIP driver is not installed.\n\n"
                      "Do you want to install it now?\n") +
                     "(Requires administrator privileges and will temporarily reset USB connections.)"
                 )

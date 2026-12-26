@@ -970,6 +970,12 @@ class Config:
         self.winrt_cached_services = config.get("winrt_cached_services", True)
         self.winrt_skip_pro2_unsupported_init_0101 = config.get("winrt_skip_pro2_unsupported_init_0101", True)
         self.simulation_mode = config.get("simulation_mode", "PS5")
+        # The MSIX v4.0 forced WinUHid on its first start, installed or not, and saved it beside the
+        # Emu Mode of its ViGEmBus stand-in. WinUHid has no Xbox360, so the pair is no user's choice.
+        # Noted here, before the correction below hides it; replace_stale_v40_driver() uses it.
+        self.stale_v40_profile = (
+            self.active_profile
+            if (self.driver_type, self.simulation_mode) == ("WinUHid", "Xbox360") else None)
         if self.simulation_mode == "Switch 2 Pro":
             self.simulation_mode = "Switch2"
             
@@ -1203,6 +1209,22 @@ class Config:
         """driver was chosen itself, by the user or by a profile."""
         self.preferred_driver_type = driver
         self.driver_fallback_active = False
+
+    def replace_stale_v40_driver(self):
+        """WinUHid is known to be absent in this MSIX installation: if the settings hold the record that
+        v4.0 left behind, save the profile in use as USBIP PS5 (Tommy, 2026-12-27) and return True.
+        The saved driver is then USBIP, so this happens once. Mappings and other profiles stay."""
+        name, self.stale_v40_profile = getattr(self, "stale_v40_profile", None), None
+        profile = self.profiles.get(name) if name == self.active_profile else None
+        if profile is None or self.driver_type != "WinUHid":
+            return False
+        profile["driver_type"] = self.driver_type = PRODUCTION_DEFAULT_DRIVER_TYPE
+        profile["simulation_mode"] = self.simulation_mode = PRODUCTION_DEFAULT_SIM_MODE
+        self.usbip_sim_mode = PRODUCTION_DEFAULT_SIM_MODE
+        self.end_winuhid_fallback(PRODUCTION_DEFAULT_DRIVER_TYPE)
+        self._bump_settings_generation()
+        self.save_config()
+        return True
 
     def remember_profile_driver(self):
         """Store driver and Emu Mode in the active profile, never a stand-in for WinUHid."""
