@@ -642,6 +642,12 @@ class Scale(Widget):
     def _fire_cmd(self):
         if self._dead or not self._cmd_due or not self._mapped:
             return
+        if not self._viewable():
+            # Tk runs it when the scale is drawn, and nothing is drawn in a hidden window: a value set while the main
+            # window is still withdrawn, on a page that is left before it shows, must not run the command (it would
+            # write a slider's clamped value over a setting outside the slider's range).
+            core.sched.after(50, self._fire_cmd)
+            return
         self._cmd_due = False
         c = self._o["command"]
         if callable(c):

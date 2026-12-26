@@ -771,8 +771,8 @@ def install(gui):
     old_driver, old_mode = original(W.update_driver_type_setting), original(W.update_sim_mode_setting)
 
     def update_driver_type_setting(self, val, persist_preference=True):
-        if (gui.utils.is_packaged() and getattr(CONFIG, "driver_fallback_active", False) and val == "WinUHid"):
-            val = "ViGEmBus"
+        if val == "WinUHid" and not gui.packaged_winuhid_available():
+            val, persist_preference = CONFIG.begin_winuhid_fallback()[0], False
         if (threading.current_thread() is not ui or val == getattr(CONFIG, "driver_type", "WinUHid")
                 or val == "USBIP" and getattr(self, "_usbip_restart_pending", False)):
             return old_driver(self, val, persist_preference)
@@ -782,8 +782,7 @@ def install(gui):
             CONFIG.profiles[CONFIG.active_profile]["driver_type"] = val
         CONFIG.driver_type = val
         if persist_preference:
-            CONFIG.preferred_driver_type = val
-            CONFIG.driver_fallback_active = False
+            CONFIG.end_winuhid_fallback(val)
         CONFIG.simulation_mode = (CONFIG.vigembus_sim_mode if val == "ViGEmBus" else CONFIG.usbip_sim_mode
                                   if val == "USBIP" else CONFIG.winuhid_sim_mode)
         show_driver(self)
@@ -791,13 +790,13 @@ def install(gui):
         show_rest(self)
         request(self, before, check="persist" if persist_preference else "temporary")
 
-    def update_sim_mode_setting(self, val):
+    def update_sim_mode_setting(self, val, persist_preference=True):
         if threading.current_thread() is not ui or val == getattr(CONFIG, "simulation_mode", "PS5"):
-            return old_mode(self, val)
+            return old_mode(self, val, persist_preference)
         self.close_joystick_custom_popup()
         before = snapshot()
-        if CONFIG.active_profile in CONFIG.profiles:
-            CONFIG.profiles[CONFIG.active_profile]["simulation_mode"] = val
+        if persist_preference:
+            CONFIG.choose_sim_mode(val)
         CONFIG.simulation_mode = val
         d = getattr(CONFIG, "driver_type", "WinUHid")
         setattr(CONFIG, {"ViGEmBus": "vigembus_sim_mode", "USBIP": "usbip_sim_mode"}.get(d, "winuhid_sim_mode"), val)

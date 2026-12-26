@@ -62,7 +62,7 @@ from discoverer import (
     request_wired_rescan,
     set_wired_auto_scan_enabled,
 )
-from config import get_resource, CONFIG, BACK_BUTTON_OPTIONS, JOYSTICK_OPTIONS, SWITCH_BUTTONS, get_driver_path, GYRO_LOCK_TOKEN, GYRO_LOCK_LABEL, MODE_SHIFT_TOKEN, MODE_SHIFT_LABEL, IN_APP_GYRO_TOKEN, IN_APP_GYRO_LABEL, GYRO_ALWAYS_ACTIVE_KEY, _YamlLoader, _YamlDumper, SWITCH_INPUT_DAMPENING_OPTIONS, MOUSE_CLICK_BACK_BUTTON_TOKENS, TRACKPAD_CLICK_MODE_BASE, TRACKPAD_CLICK_MODE_BY_BASE, back_button_label, normalize_dampening_inputs, packaged_winuhid_available, refresh_packaged_winuhid_capability, confirm_packaged_winuhid_capability
+from config import get_resource, CONFIG, WINUHID_EMU_MODES, BACK_BUTTON_OPTIONS, JOYSTICK_OPTIONS, SWITCH_BUTTONS, get_driver_path, GYRO_LOCK_TOKEN, GYRO_LOCK_LABEL, MODE_SHIFT_TOKEN, MODE_SHIFT_LABEL, IN_APP_GYRO_TOKEN, IN_APP_GYRO_LABEL, GYRO_ALWAYS_ACTIVE_KEY, _YamlLoader, _YamlDumper, SWITCH_INPUT_DAMPENING_OPTIONS, MOUSE_CLICK_BACK_BUTTON_TOKENS, TRACKPAD_CLICK_MODE_BASE, TRACKPAD_CLICK_MODE_BY_BASE, back_button_label, normalize_dampening_inputs, packaged_winuhid_available, refresh_packaged_winuhid_capability, confirm_packaged_winuhid_capability
 from cemuhook_udp import cemuhook_server
 from virtual_controller import VirtualController
 from discoverer import split_controller, merge_controllers, VIRTUAL_CONTROLLERS
@@ -4306,6 +4306,22 @@ class ControllerWindow:
         self.update_driver_button()
         return False
 
+    def _show_checked_driver(self, options):
+        """Bring the controls to the driver the startup check settled on."""
+        driver = getattr(CONFIG, "driver_type", options[0])
+        shown = self.driver_switch.values[self.driver_switch.current_index]
+        self.driver_switch.update_options(options, options, driver)
+        if shown == driver:
+            return
+        modes = {"ViGEmBus": ["Xbox360", "PS4"],
+                 "USBIP": ["Switch1", "Switch2", "PS5"]}.get(driver, ["Xbox One", "PS4", "PS5"])
+        self.sim_mode_switch.update_options(modes, modes, CONFIG.simulation_mode)
+        self.update_driver_button()
+        self.update_dynamic_rumble_mode_options()
+        self.refresh_joycon_ir_sensor_buttons()
+        self._refresh_mapping_comboboxes()
+        self.force_refresh_player_slots()
+
     def check_driver_installation(self, save=True):
         # MSIX may consume a separately installed WinUHid, but it never installs
         # or repairs one.  Refresh the live capability silently before choosing
@@ -4339,19 +4355,16 @@ class ControllerWindow:
                   and getattr(CONFIG, "driver_type", "WinUHid") == "WinUHid"):
                 # Effective fallback for this process only. save_config()
                 # serializes preferred_driver_type while this flag is active.
-                CONFIG.driver_type = "ViGEmBus"
-                CONFIG.simulation_mode = getattr(CONFIG, "vigembus_sim_mode", "Xbox360")
-                CONFIG.driver_fallback_active = True
+                CONFIG.driver_type, CONFIG.simulation_mode = CONFIG.begin_winuhid_fallback()
                 logger.warning(
-                    "WinUHid startup revalidation failed; using temporary ViGEmBus fallback")
+                    "WinUHid startup revalidation failed; using %s %s for now",
+                    CONFIG.driver_type, CONFIG.simulation_mode)
             if save and previous != available:
                 CONFIG.save_config()
             if hasattr(self, "driver_switch"):
                 options = (["WinUHid", "ViGEmBus", "USBIP"]
                            if available else ["ViGEmBus", "USBIP"])
-                self.root.after(
-                    0, lambda opts=options: self.driver_switch.update_options(
-                        opts, opts, getattr(CONFIG, "driver_type", opts[0])))
+                self.root.after(0, lambda opts=options: self._show_checked_driver(opts))
             if available and CONFIG.driver_type == "WinUHid":
                 # The refreshed stack check or native smoke test already proved
                 # this packaged-session path. Do not immediately reinterpret a
@@ -4959,11 +4972,16 @@ class ControllerWindow:
                     if utils.is_packaged():
                         refresh_packaged_winuhid_capability()
                         # A removed active WinUHid cannot keep virtual devices
-                        # alive.  Move the current profile back to ViGEmBus;
-                        # the normal driver-change path performs its readiness
-                        # check and recreates the virtual controller safely.
+                        # alive.  Its stand-in takes over; the normal
+                        # driver-change path performs its readiness check and
+                        # recreates the virtual controller safely.
                         if getattr(CONFIG, "driver_type", "") == "WinUHid":
-                            self.update_driver_type_setting("ViGEmBus")
+                            stand_in = CONFIG.begin_winuhid_fallback()[0]
+                            if stand_in == "USBIP" and (
+                                    getattr(self, "_usbip_restart_pending", False)
+                                    or not self._usbip_ready_or_install()):
+                                stand_in = "ViGEmBus"
+                            self.update_driver_type_setting(stand_in, persist_preference=False)
                     self.show_centered_message("Success", "WinUHid driver uninstalled successfully.")
                 else:
                     uninstall_log = self._read_winuhid_uninstall_log()
@@ -7052,6 +7070,13 @@ class ControllerWindow:
         desired_h = int(BASE_WINDOW_HEIGHT * window_resolution_ratio)
         initial_fit = _fit_window_to_work_area(
             initial_monitor, desired_w, desired_h, x=x, y=y)
+        if (CONFIG.window_x is None or CONFIG.window_y is None) and initial_monitor:
+            # No saved position (first start of a packaged build): centre the window in the
+            # work area of the main display, worked out on this computer.
+            initial_fit = _fit_window_to_work_area(
+                initial_monitor, desired_w, desired_h,
+                x=initial_monitor["work_left"] + (initial_monitor["work_width"] - initial_fit["outer_width"]) // 2,
+                y=initial_monitor["work_top"] + (initial_monitor["work_height"] - initial_fit["outer_height"]) // 2)
         default_w = initial_fit["client_width"]
         default_h = initial_fit["client_height"]
         x, y = initial_fit["x"], initial_fit["y"]
@@ -13650,14 +13675,46 @@ bg_color=panel_bg, widths=[8, 10])
 
         GCTriggerCalibrationWizard(self.root, gc_controller)
 
+    def _usbip_ready_or_install(self):
+        """Whether USBIP can be used; asks to install it when it is missing."""
+        usbip_exe = "C:\\Program Files\\USBip\\usbip.exe"
+
+        def usbip_ready():
+            invalidate_driver_status_cache("usbip")
+            status = get_usbip_status()
+            return status.installed or (
+                status.unknown and os.path.exists(usbip_exe)), status
+
+        ready, usbip_status = usbip_ready()
+        if not ready:
+            partial = usbip_status.state == USBIP_PARTIAL
+            answer = self.ask_centered_yes_no(
+                "Repair USBIP Driver" if partial else "Install USBIP Driver",
+                (("USBIP is partially installed.\n\n" + usbip_status.describe() + "\n\n"
+                  "Do you want to remove it now? Restart Windows before "
+                  "installing USBIP again.\n")
+                 if partial else
+                 "The USBIP driver is required but is not installed.\n\n"
+                 "Do you want to install it now?\n") +
+                "(Requires administrator privileges and will temporarily reset USB connections.)"
+            )
+            if answer:
+                if partial:
+                    self.run_usbip_uninstall()
+                    return False
+                self.run_usbip_install(show_success_msg=True)
+                if not usbip_ready()[0]:
+                    return False
+            else:
+                return False
+        return True
+
     def update_driver_type_setting(self, val, persist_preference=True):
         self.close_joystick_custom_popup()
         # Redirect a saved/manual WinUHid selection only when the external driver
         # is actually unavailable.  MSIX never installs it from inside the app.
-        if (utils.is_packaged()
-                and getattr(CONFIG, "driver_fallback_active", False)
-                and val == "WinUHid"):
-            val = "ViGEmBus"
+        if val == "WinUHid" and not packaged_winuhid_available():
+            val, persist_preference = CONFIG.begin_winuhid_fallback()[0], False
         # 1. 霈??(Removed load_config to prevent async save race condition)
 
         old_driver = getattr(CONFIG, "driver_type", "WinUHid")
@@ -13676,6 +13733,8 @@ bg_color=panel_bg, widths=[8, 10])
             CONFIG.profiles[CONFIG.active_profile]["driver_type"] = val
             
         if old_driver == val:
+            if persist_preference:
+                CONFIG.end_winuhid_fallback(val)
             CONFIG.save_config()
             return
             
@@ -13686,39 +13745,9 @@ bg_color=panel_bg, widths=[8, 10])
                 self.driver_switch.set_value(old_driver)
                 return
         elif val == "USBIP":
-            usbip_exe = "C:\\Program Files\\USBip\\usbip.exe"
-
-            def usbip_ready():
-                invalidate_driver_status_cache("usbip")
-                status = get_usbip_status()
-                return status.installed or (
-                    status.unknown and os.path.exists(usbip_exe)), status
-
-            ready, usbip_status = usbip_ready()
-            if not ready:
-                partial = usbip_status.state == USBIP_PARTIAL
-                answer = self.ask_centered_yes_no(
-                    "Repair USBIP Driver" if partial else "Install USBIP Driver",
-                    (("USBIP is partially installed.\n\n" + usbip_status.describe() + "\n\n"
-                      "Do you want to remove it now? Restart Windows before "
-                      "installing USBIP again.\n")
-                     if partial else
-                     "The USBIP driver is required but is not installed.\n\n"
-                     "Do you want to install it now?\n") +
-                    "(Requires administrator privileges and will temporarily reset USB connections.)"
-                )
-                if answer:
-                    if partial:
-                        self.run_usbip_uninstall()
-                        self.driver_switch.set_value(old_driver)
-                        return
-                    self.run_usbip_install(show_success_msg=True)
-                    if not usbip_ready()[0]:
-                        self.driver_switch.set_value(old_driver)
-                        return
-                else:
-                    self.driver_switch.set_value(old_driver)
-                    return
+            if not self._usbip_ready_or_install():
+                self.driver_switch.set_value(old_driver)
+                return
         else:
             winuhid_status = get_winuhid_status()
             if winuhid_status.unknown and verify_winuhid_runtime(attempts=2):
@@ -13756,8 +13785,7 @@ bg_color=panel_bg, widths=[8, 10])
         # If we got here, checking was successful! Apply the mode switch in memory:
         CONFIG.driver_type = val
         if persist_preference:
-            CONFIG.preferred_driver_type = val
-            CONFIG.driver_fallback_active = False
+            CONFIG.end_winuhid_fallback(val)
         self.update_driver_button()
         
         # Load the remembered simulation mode for the target driver
@@ -14128,14 +14156,14 @@ bg_color=panel_bg, widths=[8, 10])
         CONFIG.save_config()
         # No need to restart discovery, controllers can read the setting dynamically or on reconnect
 
-    def update_sim_mode_setting(self, val):
+    def update_sim_mode_setting(self, val, persist_preference=True):
         self.close_joystick_custom_popup()
         # 1. 霈??(Removed load_config to prevent async save race condition)
         
         old_mode = getattr(CONFIG, "simulation_mode", "PS5")
         
-        if hasattr(CONFIG, 'active_profile') and CONFIG.active_profile in CONFIG.profiles:
-            CONFIG.profiles[CONFIG.active_profile]["simulation_mode"] = val
+        if persist_preference:
+            CONFIG.choose_sim_mode(val)
         
         if old_mode == val:
             CONFIG.save_config()
@@ -15439,8 +15467,7 @@ bg_color=panel_bg, widths=[8, 10])
 
     def save_active_profile_runtime_settings(self):
         if hasattr(CONFIG, 'active_profile') and CONFIG.active_profile in CONFIG.profiles:
-            CONFIG.profiles[CONFIG.active_profile]["driver_type"] = getattr(CONFIG, "driver_type", "WinUHid")
-            CONFIG.profiles[CONFIG.active_profile]["simulation_mode"] = getattr(CONFIG, "simulation_mode", "PS5")
+            CONFIG.remember_profile_driver()
 
     def switch_to_profile(self, profile_name):
         if not profile_name or profile_name == getattr(CONFIG, "active_profile", ""):
@@ -15656,18 +15683,22 @@ bg_color=panel_bg, widths=[8, 10])
         if not new_driver:
             new_driver = getattr(CONFIG, "driver_type", "WinUHid")
             CONFIG.profiles[new_profile_name]["driver_type"] = new_driver
-        # Only a completed startup check may activate the runtime-only fallback.
-        # Do not turn an early cached capability miss into a profile change.
-        temporary_driver_fallback = bool(
-            new_driver == "WinUHid"
-            and getattr(CONFIG, "driver_fallback_active", False))
-        if temporary_driver_fallback:
-            new_driver = "ViGEmBus"
-            
         new_emu = CONFIG.profiles[new_profile_name].get("simulation_mode")
         if not new_emu:
             new_emu = getattr(CONFIG, "simulation_mode", "PS5")
             CONFIG.profiles[new_profile_name]["simulation_mode"] = new_emu
+
+        if new_driver == "WinUHid":
+            new_emu = WINUHID_EMU_MODES.get(new_emu, new_emu)
+
+        # MSIX without WinUHid: run the same Emu Mode with another driver, without asking. The
+        # profile keeps WinUHid, so an early capability miss never becomes a profile change.
+        temporary_driver_fallback = (
+            new_driver == "WinUHid" and not packaged_winuhid_available())
+        if temporary_driver_fallback:
+            new_driver, new_emu = CONFIG.begin_winuhid_fallback(new_emu)
+        else:
+            CONFIG.end_winuhid_fallback(new_driver)
             
         CONFIG.save_config()
 
@@ -15694,7 +15725,8 @@ bg_color=panel_bg, widths=[8, 10])
         if not driver_changed and emu_changed:
             if getattr(self, 'sim_mode_switch', None):
                 self.sim_mode_switch.set_value(new_emu)
-            self.update_sim_mode_setting(new_emu)
+            self.update_sim_mode_setting(
+                new_emu, persist_preference=not temporary_driver_fallback)
         elif getattr(self, 'sim_mode_switch', None):
             self.sim_mode_switch.set_value(new_emu)
 
@@ -15723,8 +15755,7 @@ bg_color=panel_bg, widths=[8, 10])
         
         # 1. 蝝?銝身摰river?mu Mode?喳??祉?profile
         if hasattr(CONFIG, 'active_profile') and CONFIG.active_profile in CONFIG.profiles:
-            CONFIG.profiles[CONFIG.active_profile]["driver_type"] = getattr(CONFIG, "driver_type", "WinUHid")
-            CONFIG.profiles[CONFIG.active_profile]["simulation_mode"] = getattr(CONFIG, "simulation_mode", "PS5")
+            CONFIG.remember_profile_driver()
             
         if CONFIG.add_profile(new_name):
             self.set_profile_assigned_apps(CONFIG.active_profile, [])
@@ -15883,8 +15914,7 @@ bg_color=panel_bg, widths=[8, 10])
         # Remember the current driver/emu mode on the active profile before the
         # profile store is rewritten, exactly like on_add_profile does.
         if CONFIG.active_profile in CONFIG.profiles:
-            CONFIG.profiles[CONFIG.active_profile]["driver_type"] = getattr(CONFIG, "driver_type", "WinUHid")
-            CONFIG.profiles[CONFIG.active_profile]["simulation_mode"] = getattr(CONFIG, "simulation_mode", "PS5")
+            CONFIG.remember_profile_driver()
 
         import copy
         merged = copy.deepcopy(CONFIG.profiles) if keep_current else {}

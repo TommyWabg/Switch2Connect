@@ -545,7 +545,16 @@ class MouseConfig:
 
 _PACKAGED_CACHE = None
 _PACKAGED_WINUHID_CACHE = None
-PRODUCTION_DEFAULT_DRIVER_TYPE = "WinUHid"
+PRODUCTION_DEFAULT_DRIVER_TYPE = "USBIP"          # first start of a packaged build (Tommy, 2026-12-27)
+PRODUCTION_DEFAULT_SIM_MODE = "PS5"
+# What stands in for WinUHid in the MSIX build while it is not installed: the driver with
+# the same Emu Mode (Xbox One is Xbox360 in ViGEmBus).
+WINUHID_SUBSTITUTES = {"Xbox One": ("ViGEmBus", "Xbox360"), "Xbox360": ("ViGEmBus", "Xbox360"),
+                       "PS4": ("ViGEmBus", "PS4"), "PS5": ("USBIP", "PS5"),
+                       "Switch1": ("USBIP", "Switch1"), "Switch2": ("USBIP", "Switch2")}
+WINUHID_EMU_MODES = {"Xbox One": "Xbox One", "Xbox360": "Xbox One", "PS4": "PS4", "PS5": "PS5"}
+
+
 def _packaged_build():
     """True when running from the MSIX/Store package (drivers differ there)."""
     global _PACKAGED_CACHE
@@ -936,9 +945,12 @@ class Config:
             # let machine-local state captured in a build seed become the new
             # user's persistent driver choice.
             self.driver_type = PRODUCTION_DEFAULT_DRIVER_TYPE
+            config["usbip_sim_mode"] = PRODUCTION_DEFAULT_SIM_MODE
+            config["simulation_mode"] = PRODUCTION_DEFAULT_SIM_MODE
             active = self.profiles.get(self.active_profile)
             if isinstance(active, dict):
                 active["driver_type"] = PRODUCTION_DEFAULT_DRIVER_TYPE
+                active["simulation_mode"] = PRODUCTION_DEFAULT_SIM_MODE
             self._first_run_driver_default_pending = False
         # Keep the configured choice intact during module import. Windows may
         # still be enumerating WinUHid at this point; treating one early miss as
@@ -999,6 +1011,9 @@ class Config:
                 self.simulation_mode = self.vigembus_sim_mode
             else:
                 self.simulation_mode = self.winuhid_sim_mode
+        elif self.driver_type == "WinUHid" and self.simulation_mode == "Xbox360":
+            # v4.0 saved the Emu Mode of its ViGEmBus stand-in beside WinUHid
+            self.simulation_mode = self.winuhid_sim_mode
 
         self.vigembus_installed = config.get("vigembus_installed", False)
         self.window_width = config.get("window_width", None)
@@ -1169,6 +1184,47 @@ class Config:
     @property
     def button_remaps(self):
         return self.profiles[self.active_profile]
+
+    def begin_winuhid_fallback(self, mode=None):
+        """The active profile uses WinUHid, which this MSIX installation does not have: return the
+        driver and Emu Mode to run instead. Runtime only; the choice of WinUHid stays saved."""
+        if mode:
+            self.winuhid_sim_mode = WINUHID_EMU_MODES.get(mode, mode)
+        driver, emu = WINUHID_SUBSTITUTES.get(self.winuhid_sim_mode, ("USBIP", "PS5"))
+        if driver == "USBIP":
+            self.usbip_sim_mode = emu
+        else:
+            self.vigembus_sim_mode = emu
+        self.preferred_driver_type = "WinUHid"
+        self.driver_fallback_active = True
+        return driver, emu
+
+    def end_winuhid_fallback(self, driver):
+        """driver was chosen itself, by the user or by a profile."""
+        self.preferred_driver_type = driver
+        self.driver_fallback_active = False
+
+    def remember_profile_driver(self):
+        """Store driver and Emu Mode in the active profile, never a stand-in for WinUHid."""
+        profile = self.profiles.get(self.active_profile)
+        if profile is None:
+            return
+        fallback = getattr(self, "driver_fallback_active", False)
+        profile["driver_type"] = self.preferred_driver_type if fallback else self.driver_type
+        profile["simulation_mode"] = self.winuhid_sim_mode if fallback else self.simulation_mode
+
+    def choose_sim_mode(self, mode):
+        """The user picked an Emu Mode: store it in the active profile. While a stand-in for WinUHid
+        runs, a mode WinUHid has too keeps the profile on WinUHid; any other mode picks the driver."""
+        if getattr(self, "driver_fallback_active", False):
+            if mode in WINUHID_EMU_MODES:
+                self.winuhid_sim_mode = mode = WINUHID_EMU_MODES[mode]
+            else:
+                self.end_winuhid_fallback(self.driver_type)
+                if self.active_profile in self.profiles:
+                    self.profiles[self.active_profile]["driver_type"] = self.driver_type
+        if self.active_profile in self.profiles:
+            self.profiles[self.active_profile]["simulation_mode"] = mode
 
     def add_profile(self, name):
         if name and name not in self.profiles:
@@ -2004,7 +2060,10 @@ class Config:
             'vibration_frequency': self.vibration_frequency,
             'rumble_delay_ms': getattr(self, "rumble_delay_ms", 0),
             'rumble_mode': self.rumble_mode,
-            'simulation_mode': self.simulation_mode,
+            'simulation_mode': (
+                self.winuhid_sim_mode
+                if getattr(self, 'driver_fallback_active', False)
+                else self.simulation_mode),
             'open_when_startup': self.open_when_startup,
             'start_minimized': self.start_minimized,
             'power_saving_mode': self.power_saving_mode,
@@ -2149,7 +2208,8 @@ class Config:
             return "ps4"
         elif mode == "PS5":
             driver = getattr(self, "driver_type", "WinUHid")
-            if driver == "USBIP":
+            # a stand-in for WinUHid keeps the mappings the profile has for WinUHid
+            if driver == "USBIP" and not getattr(self, "driver_fallback_active", False):
                 return "ps5_usbip"
             else:
                 return "ps5_winuhid"
